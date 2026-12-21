@@ -13,7 +13,7 @@ Personal weekly work dashboard: Jira tickets, a drag-and-drop board, % progress,
 ## Vercel setup (once)
 
 1. Import this repo in Vercel, or run `npx vercel` here.
-2. **Storage → Marketplace → Upstash (Redis)**: create a store and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+2. **Storage → Upstash (Redis)**: create a store, or reuse an existing one, and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Every key this app writes starts with `wtd:` (change it with `KV_PREFIX`), so a database shared with other apps is safe.
 3. Set these environment variables under Settings → Environment Variables:
 
    | Variable | Meaning |

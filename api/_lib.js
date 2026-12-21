@@ -23,7 +23,10 @@ function memCmd([c, k, ...a]) {
     default: throw new Error('unsupported ' + c);
   }
 }
-async function kv(...args) {
+// Every key gets a prefix so this app can share a Redis database with other apps safely.
+const KEY_PREFIX = process.env.KV_PREFIX ?? 'wtd:';
+async function kv(cmd, key, ...rest) {
+  const args = [cmd, KEY_PREFIX + key, ...rest];
   if (!KV_URL || !KV_TOKEN) {
     if (ON_VERCEL) throw new Error('Storage not configured: connect an Upstash Redis store to this Vercel project.');
     return memCmd(args);
