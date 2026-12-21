@@ -58,6 +58,29 @@ function cookies(req) {
   return out;
 }
 const session = req => verify(cookies(req)[COOKIE]);
+
+// Viewers need no login: each browser gets a random anonymous id (cookie) so the owner can tell visitors apart.
+const VID = 'qpvid';
+function device(ua) {
+  ua = String(ua || '');
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Khác';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Trình duyệt khác';
+  return br + ' / ' + os;
+}
+function place(req) {
+  const h = k => { try { return decodeURIComponent(req.headers[k] || ''); } catch { return ''; } };
+  return [h('x-vercel-ip-city'), h('x-vercel-ip-country')].filter(Boolean).join(', ');
+}
+function viewer(req, res) {
+  let id = cookies(req)[VID];
+  if (!/^[a-f0-9]{8}$/.test(id || '')) {
+    id = crypto.randomBytes(4).toString('hex');
+    const prev = res.getHeader('Set-Cookie');
+    const c = `${VID}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${400 * 86400}${ON_VERCEL ? '; Secure' : ''}`;
+    res.setHeader('Set-Cookie', prev ? [].concat(prev, c) : c);
+  }
+  return { name: 'Khách ' + id.slice(0, 4), role: 'viewer', vid: id };
+}
 function setSession(res, who) {
   const exp = Date.now() + SESSION_DAYS * 864e5;
   const secure = ON_VERCEL ? '; Secure' : '';
@@ -69,14 +92,15 @@ function clearSession(res) {
 
 // ---- access log: one row per person + a rolling log of the last 200 visits
 const VISIT_GAP = 30 * 60e3; // a reload within 30 min is the same visit
-async function recordVisit(who, ev) {
+async function recordVisit(who, ev, req) {
   const now = Date.now();
   const prev = JSON.parse((await kv('HGET', 'visitors', who.name)) || 'null');
   const newVisit = !prev || ev === 'login' || now - prev.last > VISIT_GAP;
-  const row = { name: who.name, role: who.role, first: prev?.first || now, last: now, visits: (prev?.visits || 0) + (newVisit ? 1 : 0) };
+  const row = { name: who.name, role: who.role, first: prev?.first || now, last: now, visits: (prev?.visits || 0) + (newVisit ? 1 : 0),
+    device: req ? device(req.headers['user-agent']) : prev?.device, place: (req && place(req)) || prev?.place || '' };
   await kv('HSET', 'visitors', who.name, JSON.stringify(row));
   if (newVisit) {
-    await kv('LPUSH', 'accesslog', JSON.stringify({ t: now, name: who.name, role: who.role, ev }));
+    await kv('LPUSH', 'accesslog', JSON.stringify({ t: now, name: who.name, role: who.role, ev, device: row.device, place: row.place }));
     await kv('LTRIM', 'accesslog', 0, 199);
   }
 }
@@ -101,4 +125,4 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function fail(res, code, msg) { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ error: msg })); }
 function ok(res, body) { res.statusCode = 200; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(body)); }
 
-module.exports = { kv, safeEq, session, setSession, clearSession, recordVisit, readVisitors, loadData, sleep, fail, ok, SECRET };
+module.exports = { kv, safeEq, session, viewer, setSession, clearSession, recordVisit, readVisitors, loadData, sleep, fail, ok, SECRET };

@@ -1,15 +1,15 @@
 // GET  /api/state  → Jira data + shared board state (+ access list for the owner). Needs a session.
 // PUT  /api/state  → save board state. Owner only.
-const { kv, session, recordVisit, readVisitors, loadData, fail, ok } = require('./_lib');
+const { kv, session, viewer, recordVisit, readVisitors, loadData, fail, ok } = require('./_lib');
 
 const MAX_BYTES = 512 * 1024;
 
 module.exports = async (req, res) => {
-  const me = session(req);
+  const me = session(req) || (req.method === 'GET' ? viewer(req, res) : null);
   if (!me) return fail(res, 401, 'Chưa đăng nhập.');
   try {
     if (req.method === 'GET') {
-      await recordVisit(me, 'view');
+      await recordVisit(me, 'view', req);
       const state = JSON.parse((await kv('GET', 'state')) || '{}');
       const out = { me: { name: me.name, role: me.role }, data: await loadData(), state };
       if (me.role === 'owner') out.access = await readVisitors();

@@ -251,12 +251,11 @@ textarea{width:100%;min-height:110px;resize:vertical;background:var(--bg);border
   <form class="lbox" id="loginForm">
     <div class="avatar">QP</div>
     <h1>Work Dashboard</h1>
-    <p>Đăng nhập để xem tiến độ công việc</p>
-    <label>Tên của bạn<input class="inp" id="lgName" autocomplete="name" placeholder="VD: Nguyen Van A" maxlength="60"></label>
+    <p>Đăng nhập chủ dashboard để chỉnh sửa</p>
     <label>Mật khẩu<input class="inp" id="lgPass" type="password" autocomplete="current-password" required></label>
-    <button class="btn primary" type="submit" id="lgBtn">Vào dashboard</button>
+    <button class="btn primary" type="submit" id="lgBtn">Đăng nhập</button>
     <div class="lerr" id="lgErr"></div>
-    <small>Người xem: nhập tên + mật khẩu xem. Chủ dashboard: chỉ cần mật khẩu.</small>
+    <button class="btn" type="button" id="lgClose">← Quay lại chế độ xem</button>
   </form>
 </div>
 <div class="app" id="app" hidden>
@@ -333,7 +332,7 @@ textarea{width:100%;min-height:110px;resize:vertical;background:var(--bg);border
         <div class="ph"><h2>Người truy cập</h2><span class="count" id="accessCount"></span><div class="spacer"></div><button class="btn" id="accessRefresh" title="Tải lại" style="padding:3px 9px;font-size:12px">↻</button></div>
         <ul class="focus" id="accessList"></ul>
         <details class="alog"><summary>Lịch sử truy cập</summary><ul class="tl" id="accessLog"></ul></details>
-        <div class="hint">Chỉ bạn thấy mục này. Tên người xem do họ tự nhập khi đăng nhập bằng mật khẩu xem.</div>
+        <div class="hint">Chỉ bạn thấy mục này. Người xem không cần đăng nhập; mỗi trình duyệt có một mã khách ẩn danh. Vị trí lấy theo IP (ước lượng).</div>
       </section>
 
       <section class="panel">
@@ -751,8 +750,11 @@ function main() {
   document.addEventListener('dragstart', hidePop); document.addEventListener('pointerdown', e => { if (!e.target.closest('#pop')) { clearTimeout(popT); hidePop(); } });
 
   // ---- người dùng hiện tại
-  $('me').innerHTML = '<span>' + esc(ME.name) + '</span><span class="role ' + ME.role + '">' + (RO ? 'Chỉ xem' : 'Chủ') + '</span><button class="btn" id="logout" title="Đăng xuất">Thoát</button>';
-  $('logout').onclick = async () => { await fetch('/api/logout', {method: 'POST'}); location.reload(); };
+  $('me').innerHTML = RO
+    ? '<span class="role">Chế độ xem</span><button class="btn" id="ownerLogin">Đăng nhập</button>'
+    : '<span>' + esc(ME.name) + '</span><span class="role owner">Chủ</span><button class="btn" id="logout" title="Đăng xuất">Thoát</button>';
+  if (RO) $('ownerLogin').onclick = () => showLogin();
+  else $('logout').onclick = async () => { await fetch('/api/logout', {method: 'POST'}); location.reload(); };
 
   // ---- người truy cập (chỉ chủ dashboard)
   const rel = ms => { const m = Math.round((Date.now() - ms) / 60e3); if (m < 1) return 'vừa xong'; if (m < 60) return m + ' phút trước'; const h = Math.round(m / 60); if (h < 24) return h + ' giờ trước'; return Math.round(h / 24) + ' ngày trước'; };
@@ -762,10 +764,10 @@ function main() {
     const viewers = A.rows.filter(r => r.role !== 'owner');
     $('accessCount').textContent = viewers.length + ' người xem';
     $('accessList').innerHTML = A.rows.map(r => '<li class="acc"><span class="av ' + r.role + '">' + esc(ini(r.name)) + '</span><span class="who"><b>' + esc(r.name) + '</b>'
-      + ' <span class="role ' + r.role + '">' + (r.role === 'owner' ? 'Chủ' : 'Xem') + '</span><small>Lần cuối ' + rel(r.last) + ' · ' + r.visits + ' lượt · từ ' + fmtD(new Date(r.first)) + '</small></span>'
+      + ' <span class="role ' + r.role + '">' + (r.role === 'owner' ? 'Chủ' : 'Xem') + '</span><small>' + esc([r.device, r.place].filter(Boolean).join(' · ')) + '</small><small>Lần cuối ' + rel(r.last) + ' · ' + r.visits + ' lượt · từ ' + fmtD(new Date(r.first)) + '</small></span>'
       + (Date.now() - r.last < 10 * 60e3 ? '<span class="live" title="Hoạt động trong 10 phút qua"></span>' : '') + '</li>').join('')
       || '<li><span class="empty" style="width:100%">Chưa có ai truy cập.</span></li>';
-    $('accessLog').innerHTML = A.log.map(l => { const d = new Date(l.t); return '<li><span class="when">' + fmtD(d) + ' · ' + fmtT(d) + '</span><span>' + esc(l.name) + ' <span style="color:var(--dim)">' + (l.ev === 'login' ? 'đăng nhập' : 'mở dashboard') + '</span></span></li>'; }).join('');
+    $('accessLog').innerHTML = A.log.map(l => { const d = new Date(l.t); return '<li><span class="when">' + fmtD(d) + ' · ' + fmtT(d) + '</span><span>' + esc(l.name) + ' <span style="color:var(--dim)">' + (l.ev === 'login' ? 'đăng nhập' : 'mở dashboard') + (l.place ? ' · ' + esc(l.place) : '') + '</span></span></li>'; }).join('');
   }
   $('accessRefresh').onclick = async () => { const r = await fetch('/api/state'); if (r.ok) { window.ACCESS = (await r.json()).access; renderAccess(); toast('Đã tải lại'); } };
   renderAccess();
@@ -810,18 +812,17 @@ function scheduleSave() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && SAVE_T) { clearTimeout(SAVE_T); SAVE_T = null; putState(true); } });
 
 function showLogin(msg) {
-  document.getElementById('app').hidden = true;
   document.getElementById('login').hidden = false;
+  document.getElementById('lgClose').hidden = !window.DASH;
   document.getElementById('lgErr').textContent = msg || '';
-  document.getElementById(document.getElementById('lgName').value ? 'lgPass' : 'lgName').focus();
+  document.getElementById('lgPass').focus();
 }
 async function boot() {
   let r, j;
   try { r = await fetch('/api/state', {credentials: 'same-origin'}); j = await r.json().catch(() => ({})); }
   catch { return showLogin('Không kết nối được server.'); }
-  if (r.status === 401) return showLogin();
   if (!r.ok) return showLogin(j.error || ('Lỗi server ' + r.status));
-  if (!j.data) return showLogin(j.me.role === 'owner' ? 'Đăng nhập thành công nhưng server chưa có dữ liệu Jira — chạy scripts/push-data.js.' : 'Dashboard chưa có dữ liệu.');
+  if (!j.data) return showLogin(j.me.role === 'owner' ? 'Đã đăng nhập nhưng server chưa có dữ liệu Jira — chạy scripts/push-data.js.' : 'Dashboard chưa có dữ liệu.');
   window.DASH = j.data; window.STATE = j.state || {}; window.ME = j.me; window.ACCESS = j.access || null;
   document.body.classList.toggle('ro', j.me.role !== 'owner');
   document.getElementById('login').hidden = true;
@@ -833,13 +834,14 @@ document.getElementById('loginForm').addEventListener('submit', async e => {
   const btn = document.getElementById('lgBtn'); btn.disabled = true; document.getElementById('lgErr').textContent = '';
   try {
     const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({name: document.getElementById('lgName').value, password: document.getElementById('lgPass').value})});
+      body: JSON.stringify({password: document.getElementById('lgPass').value})});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { document.getElementById('lgErr').textContent = j.error || ('Lỗi ' + r.status); return; }
     document.getElementById('lgPass').value = '';
-    await boot();
+    location.reload();
   } finally { btn.disabled = false; }
 });
+document.getElementById('lgClose').onclick = () => { document.getElementById('login').hidden = true; };
 boot();
 </script>
 </body>
