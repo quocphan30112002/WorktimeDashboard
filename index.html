@@ -313,7 +313,7 @@ main,.grid>aside{min-width:0}
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel owner-only">
         <div class="ph"><h2>Hoạt động tuần này</h2><span class="count">theo changelog Jira, giờ Việt Nam</span></div>
         <div class="daystrip" id="days"></div>
         <ul class="tl" id="activity"></ul>
@@ -670,7 +670,7 @@ function main() {
     <span class="txt" style="font-size:13px">${r.k ? `<a class="mono" style="color:var(--accent);text-decoration:none" href="${esc(link(r.k))}" target="_blank" rel="noopener">${esc(r.k)}</a> ` : ''}${esc(r.t)}</span></li>`).join('')
     || '<li><span class="empty" style="width:100%">Không có gì cần chú ý 🎉</span></li>';
   }
-  function renderAll() { applyState(); renderKpis(); renderBoard(); renderActivity(); renderRisks(); }
+  function renderAll() { applyState(); renderKpis(); renderBoard(); if (!RO) renderActivity(); renderRisks(); }
   renderAll();
 
   // ---- epic

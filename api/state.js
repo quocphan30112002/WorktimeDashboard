@@ -4,6 +4,23 @@ const { kv, session, viewer, recordVisit, readVisitors, loadData, fail, ok } = r
 
 const MAX_BYTES = 512 * 1024;
 
+// Người xem không được thấy "Hoạt động tuần này": bỏ changelog Jira và lịch sử thao tác board.
+// Chỉ giữ, cho mỗi ticket, mốc chuyển sang In progress/Review đầu tiên — Timeline cần nó để vẽ thanh tự động.
+function stripActivity(out) {
+  if (out.data) out.data = { ...out.data, activity: [] };
+  const w = (out.state && out.state.w) || {};
+  const nw = {};
+  for (const [wk, v] of Object.entries(w)) {
+    const first = {};
+    for (const m of (v && v.moves) || []) {
+      if (!/→ (In progress|Review)/.test(m.text || '')) continue;
+      if (!first[m.key] || new Date(m.t) < new Date(first[m.key].t)) first[m.key] = { t: m.t, key: m.key, text: m.text };
+    }
+    nw[wk] = { ...v, moves: Object.values(first) };
+  }
+  out.state = { ...out.state, w: nw };
+}
+
 module.exports = async (req, res) => {
   const me = session(req) || (req.method === 'GET' ? viewer(req, res) : null);
   if (!me) return fail(res, 401, 'Chưa đăng nhập.');
@@ -11,8 +28,10 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') {
       await recordVisit(me, 'view', req);
       const state = JSON.parse((await kv('GET', 'state')) || '{}');
-      const out = { me: { name: me.name, role: me.role }, data: await loadData(), state };
+      const data = await loadData();
+      const out = { me: { name: me.name, role: me.role }, data, state };
       if (me.role === 'owner') out.access = await readVisitors();
+      else stripActivity(out);
       return ok(res, out);
     }
     if (req.method === 'PUT') {
