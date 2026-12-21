@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Quoc Phan · Work Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0B1419; --surface:#14222A; --raise:#1B2F39; --line:#2C4651; --line2:#3C5A66;
+  --text:#F4F7F8; --muted:#A9BAC0; --dim:#6F8790;
+  --accent:#DCFF28; --accent-ink:#14222A; --blue:#006EB7; --blue2:#065A82; --cyan:#00FFFF;
+  --amber:#F2C14E; --red:#FF3B30;
+  --c-todo:#A9BAC0; --c-doing:#00FFFF; --c-review:#F2C14E; --c-done:#DCFF28;
+  --r:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Be Vietnam Pro",system-ui,"Segoe UI",sans-serif}
+a{color:inherit}
+button,input,textarea{font:inherit;color:inherit}
+.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:12px}
+
+/* layout */
+.app{max-width:1400px;margin:0 auto;padding:20px 24px 40px}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px}
+.avatar{width:40px;height:40px;border-radius:10px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700}
+.brand h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.2px}
+.brand small{display:block;color:var(--muted);font-size:12px}
+.week{margin-left:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:13px}
+.week b{color:var(--text)}
+.spacer{flex:1}
+.sync{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(220,255,40,.15)}
+.sync.stale .dot{background:var(--red);box-shadow:0 0 0 3px rgba(255,59,48,.2)}
+.sync.stale{color:#ffb3ad}
+.btn{border:1px solid var(--line2);background:var(--surface);padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.btn.primary:hover{filter:brightness(1.05);color:var(--accent-ink)}
+
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:20px 0}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;position:relative;overflow:hidden}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--k,var(--line2))}
+.kpi .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.kpi .val{font-size:30px;font-weight:700;line-height:1.15;margin-top:4px}
+.kpi .sub{color:var(--dim);font-size:12px}
+.bar{height:6px;border-radius:3px;background:var(--raise);overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:3px}
+
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.panel+.panel{margin-top:20px}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ph h2{margin:0;font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.8px}
+.ph .count{color:var(--dim);font-size:12px}
+.ph .spacer{flex:1}
+.search{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;width:200px;font-size:13px}
+.search:focus,.inp:focus,textarea:focus{outline:none;border-color:var(--accent)}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:none;border:0;padding:5px 10px;font-size:12px;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--raise);color:var(--text)}
+
+/* board */
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.col{background:var(--bg);border-radius:10px;padding:10px;min-height:140px}
+.colh{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:2px 2px 10px}
+.colh i{width:8px;height:8px;border-radius:2px;background:var(--c)}
+.colh span{margin-left:auto;color:var(--dim);font-weight:500}
+.card{display:block;text-decoration:none;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--c);border-radius:8px;padding:10px 11px;margin-bottom:8px;transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--line2);border-left-color:var(--c);transform:translateY(-1px)}
+.card .top{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.card .key{color:var(--accent)}
+.card .tag{margin-left:auto;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--raise);color:var(--muted)}
+.card .tag.tester{background:rgba(0,110,183,.25);color:#8fd0ff}
+.card .tag.watch{background:rgba(242,193,78,.15);color:var(--amber)}
+.card .ttl{font-size:13px;line-height:1.4}
+.card .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:var(--dim)}
+.card .warn{color:var(--amber)}
+.card .note{margin-top:6px;font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:6px}
+.empty{color:var(--dim);font-size:12px;text-align:center;padding:16px 4px}
+
+.card{cursor:grab}
+.card.locked{cursor:default}
+.card.dragging{opacity:.35}
+.card .key{text-decoration:none}
+.card .key:hover{text-decoration:underline}
+.card .jira{color:var(--muted)}
+.col.over{outline:2px dashed var(--accent);outline-offset:-3px}
+.colhint{font-size:11px;color:var(--dim);margin:-6px 2px 8px}
+.prog{display:flex;align-items:center;gap:8px;margin-top:8px}
+.prog .bar{flex:1;margin:0}
+.prog input[type=range]{flex:1;accent-color:var(--accent);margin:0;cursor:pointer;height:16px}
+.prog span{font-size:11px;color:var(--muted);width:34px;text-align:right}
+.mv{display:flex;justify-content:space-between;margin-top:6px;opacity:0;transition:opacity .15s}
+.card:hover .mv,.card:focus-within .mv{opacity:1}
+.mv button{background:none;border:0;color:var(--muted);font-size:11px;cursor:pointer;padding:2px 0}
+.mv button:hover{color:var(--accent)}
+.src{font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--raise);color:var(--muted);margin-right:4px}
+.src.me{background:rgba(220,255,40,.15);color:var(--accent)}
+@media (hover:none){.mv{opacity:1}}
+
+/* timeline */
+.tl-head{position:relative;margin-left:230px;height:44px;border-bottom:1px solid var(--line)}
+.tl-head .wk div{position:absolute;top:0;font-size:11px;color:var(--muted);border-left:1px solid var(--line2);padding-left:6px;height:16px;white-space:nowrap;overflow:hidden}
+.tl-head .dd div{position:absolute;top:18px;font-size:10px;color:var(--dim);text-align:center;line-height:1.15}
+.tl-head .dd b{display:block;font-weight:600;color:var(--muted);font-size:11px}
+.tl-head .dd .today,.tl-head .dd .today b{color:var(--accent)}
+.tl-row{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:center;border-bottom:1px solid var(--line)}
+.tl-lbl{display:flex;align-items:center;gap:8px;min-width:0;padding-right:10px;font-size:12.5px}
+.tl-lbl i{width:8px;height:8px;border-radius:2px;flex:none}
+.tl-lbl .key{color:var(--accent);text-decoration:none;flex:none}
+.tl-lbl .key:hover{text-decoration:underline}
+.tl-lbl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.tl-track{position:relative;height:40px;cursor:crosshair;touch-action:none;user-select:none}
+.tl-track.locked{cursor:default}
+.tl-now{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--accent);opacity:.75;pointer-events:none;z-index:2}
+.tl-bar{position:absolute;top:9px;height:22px;border-radius:6px;background:color-mix(in srgb,var(--c) 18%,transparent);border:1px solid var(--c);cursor:grab;overflow:hidden;display:flex;align-items:center;z-index:1}
+.tl-bar.dragging{cursor:grabbing;box-shadow:0 0 0 2px rgba(220,255,40,.35)}
+.tl-bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--c);opacity:.4;pointer-events:none}
+.tl-bar em{position:relative;font-style:normal;font-size:10.5px;padding:0 9px;white-space:nowrap;pointer-events:none}
+.tl-bar.auto{border-style:dashed}
+.tl-bar.done{cursor:default}
+.tl-bar.late{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.tl-bar .h{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:1}
+.tl-bar .h.l{left:0}.tl-bar .h.r{right:0}
+.tl-bar:hover .h{background:rgba(255,255,255,.12)}
+.tl-lab{position:absolute;top:12px;font-size:10.5px;color:var(--muted);white-space:nowrap;pointer-events:none}
+.tl-hint{position:absolute;left:10px;top:11px;font-size:11px;color:var(--dim);pointer-events:none;opacity:0;transition:opacity .15s}
+.tl-row:hover .tl-hint{opacity:1}
+.tl-off{position:absolute;top:12px;left:6px;font-size:11px;color:var(--dim)}
+.tl-off.r{left:auto;right:6px}
+.tl-legend{display:flex;gap:16px;font-size:11.5px;color:var(--dim);margin-top:12px;flex-wrap:wrap}
+.tl-legend s{display:inline-block;width:18px;height:10px;border-radius:3px;border:1px solid var(--line2);vertical-align:-1px;margin-right:6px}
+@media (max-width:720px){.tl-head{margin-left:120px}.tl-row{grid-template-columns:120px minmax(0,1fr)}.tl-lbl span{display:none}}
+
+/* login / access / read-only */
+[hidden]{display:none!important}
+.login{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(1200px 600px at 50% -10%,#1B2F39,var(--bg));z-index:100}
+.lbox{width:340px;max-width:calc(100vw - 32px);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:12px}
+.lbox .avatar{width:48px;height:48px;font-size:18px}
+.lbox h1{margin:4px 0 0;font-size:20px}
+.lbox p{margin:0 0 6px;color:var(--muted)}
+.lbox label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.lbox .inp{padding:9px 11px;font-size:14px}
+.lbox .btn.primary{padding:10px;font-size:14px;margin-top:4px}
+.lbox small{color:var(--dim);font-size:11.5px}
+.lerr{color:var(--red);font-size:12.5px;min-height:1em}
+.me{display:flex;align-items:center;gap:8px;font-size:13px;padding-left:8px;border-left:1px solid var(--line)}
+.role{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--raise);color:var(--muted)}
+.role.owner{background:rgba(220,255,40,.15);color:var(--accent)}
+.savest{font-size:11.5px;color:var(--dim)}
+.savest.err{color:var(--red)}
+body.ro .owner-only{display:none!important}
+body.ro .card{cursor:default}
+body.ro .tl-track{cursor:default}
+body.ro .addrow,body.ro .focus .x,body.ro .tl-hint{display:none}
+.acc .av{width:28px;height:28px;border-radius:8px;background:var(--raise);display:grid;place-items:center;font-size:11px;font-weight:700;flex:none;color:var(--muted)}
+.acc .av.owner{background:var(--accent);color:var(--accent-ink)}
+.acc .who{flex:1;min-width:0}
+.acc .who b{font-weight:600;font-size:13px}
+.acc .who small{display:block;color:var(--dim);font-size:11.5px}
+.acc .live{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;margin-top:10px}
+.alog{margin-top:8px}
+.alog summary{cursor:pointer;color:var(--muted);font-size:12px}
+.alog .tl li{grid-template-columns:110px 1fr;font-size:12px;padding:5px 0}
+
+/* ticket popover */
+.pop{position:fixed;z-index:50;width:380px;max-width:calc(100vw - 24px);max-height:min(560px,calc(100vh - 24px));overflow:auto;background:var(--surface);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.55);padding:14px 16px;font-size:13px;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+.pop.on{opacity:1;transform:none}
+.pop .ph1{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.pop .ph1 .k{color:var(--accent);font-family:"JetBrains Mono",monospace;font-size:12px}
+.pop .ph1 .t{font-size:11px;color:var(--muted)}
+.pop .pill{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--c);color:var(--c);white-space:nowrap}
+.pop h3{margin:0 0 8px;font-size:14px;font-weight:600;line-height:1.35}
+.pop .brief{color:var(--text);opacity:.9;line-height:1.5;margin:0 0 10px}
+.pop .sec{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);margin:10px 0 4px}
+.pop ul.ac{margin:0;padding-left:18px;color:var(--muted)}
+.pop ul.ac li{margin:2px 0}
+.pop dl{display:grid;grid-template-columns:96px 1fr;gap:3px 10px;margin:8px 0 0;font-size:12px}
+.pop dt{color:var(--dim)}
+.pop dd{margin:0;color:var(--muted)}
+.pop .cm{border-left:2px solid var(--line2);padding:2px 0 2px 10px;margin:6px 0;color:var(--muted);font-size:12px;line-height:1.45}
+.pop .cm b{color:var(--text);font-weight:600}
+.pop .cm small{color:var(--dim);margin-left:6px}
+.pop .nt{background:rgba(242,193,78,.1);border:1px solid rgba(242,193,78,.3);color:var(--amber);border-radius:8px;padding:6px 9px;font-size:12px;margin:8px 0 0}
+.pop .ft{display:flex;gap:12px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.pop .ft a{color:var(--accent);text-decoration:none;font-size:12.5px;font-weight:600}
+.pop .ft a:hover{text-decoration:underline}
+
+/* activity */
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:grid;grid-template-columns:110px 90px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.tl li:last-child{border-bottom:0}
+.tl .when{color:var(--muted);font-size:12px}
+.tl .key{color:var(--accent);text-decoration:none}
+.daystrip{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
+.day{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
+.day .d{font-size:11px;color:var(--muted);text-transform:uppercase}
+.day .n{font-size:20px;font-weight:700}
+.day.today{border-color:var(--accent)}
+.day.zero .n{color:var(--dim)}
+
+/* side */
+.focus{list-style:none;margin:0;padding:0}
+.focus li{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.focus li:last-child{border-bottom:0}
+.focus input[type=checkbox]{appearance:none;width:18px;height:18px;border:1.5px solid var(--line2);border-radius:5px;margin:2px 0 0;flex:none;cursor:pointer;display:grid;place-items:center}
+.focus input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+.focus input[type=checkbox]:checked::after{content:"";width:5px;height:9px;border:solid var(--accent-ink);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.focus .txt{flex:1;outline:none;border-radius:4px;padding:0 2px}
+.focus .txt:focus{background:var(--bg)}
+.focus li.done .txt{color:var(--dim);text-decoration:line-through}
+.focus .x{background:none;border:0;color:var(--dim);cursor:pointer;opacity:0;font-size:16px;line-height:1}
+.focus li:hover .x{opacity:1}
+.addrow{display:flex;gap:8px;margin-top:10px}
+.inp{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+textarea{width:100%;min-height:110px;resize:vertical;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;line-height:1.5}
+.hint{color:var(--dim);font-size:12px;margin-top:6px}
+.epic .name{font-size:13px;margin-bottom:2px}
+.epic .nums{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:6px}
+.hist{display:flex;align-items:flex-end;gap:8px;height:90px;padding-top:6px}
+.hist .b{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;max-width:44px}
+.hist .b i{display:block;width:100%;background:var(--accent);border-radius:4px 4px 0 0;min-height:2px}
+.hist .b small{font-size:10.5px;color:var(--dim)}
+.hist .b em{font-style:normal;font-size:11px;color:var(--muted)}
+
+/* update panel */
+.steps{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+.steps li{margin:4px 0}
+.steps b{color:var(--text)}
+.prompt{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px dashed var(--line2);border-radius:8px;padding:8px 10px;margin:10px 0 0}
+.prompt code{flex:1;font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--accent)}
+
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--accent);color:var(--accent-ink);padding:8px 16px;border-radius:8px;font-weight:600;opacity:0;transition:.2s;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+
+@media (max-width:1100px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:720px){.board{grid-template-columns:1fr 1fr}.kpis{grid-template-columns:1fr 1fr}.tl li{grid-template-columns:1fr}}
+@media print{
+  :root{--bg:#fff;--surface:#fff;--raise:#eee;--line:#ccc;--line2:#999;--text:#111;--muted:#444;--dim:#666;--accent:#065A82;--accent-ink:#fff}
+  header .btn,.addrow,.search,.seg,#updatePanel,.focus .x{display:none!important}
+  .grid{grid-template-columns:1fr 300px}
+}
+</style>
+</head>
+<body>
+<div class="login" id="login" hidden>
+  <form class="lbox" id="loginForm">
+    <div class="avatar">QP</div>
+    <h1>Work Dashboard</h1>
+    <p>Đăng nhập để xem tiến độ công việc</p>
+    <label>Tên của bạn<input class="inp" id="lgName" autocomplete="name" placeholder="VD: Nguyen Van A" maxlength="60"></label>
+    <label>Mật khẩu<input class="inp" id="lgPass" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary" type="submit" id="lgBtn">Vào dashboard</button>
+    <div class="lerr" id="lgErr"></div>
+    <small>Người xem: nhập tên + mật khẩu xem. Chủ dashboard: chỉ cần mật khẩu.</small>
+  </form>
+</div>
+<div class="app" id="app" hidden>
+  <header>
+    <div class="brand">
+      <div class="avatar" id="avatar">QP</div>
+      <div><h1 id="owner">Work Dashboard</h1><small>Quản lý công việc cá nhân · nguồn Jira</small></div>
+    </div>
+    <div class="week" id="weekLabel"></div>
+    <div class="spacer"></div>
+    <div class="sync" id="sync"><span class="dot"></span><span id="syncText"></span></div>
+    <span class="savest" id="saveState"></span>
+    <button class="btn" id="copyReport" title="Copy tóm tắt tuần để dán vào chat/meeting">Copy báo cáo</button>
+    <button class="btn" onclick="window.print()" title="In / lưu PDF">PDF</button>
+    <button class="btn primary owner-only" id="goUpdate">Cập nhật tuần</button>
+    <div class="me" id="me"></div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div class="grid">
+    <main>
+      <section class="panel">
+        <div class="ph">
+          <h2>Board</h2><span class="count" id="boardCount"></span>
+          <div class="spacer"></div>
+          <div class="seg" id="roleSeg">
+            <button data-r="all" class="on">Tất cả</button>
+            <button data-r="assignee">Của mình</button>
+            <button data-r="other">Test / theo dõi</button>
+          </div>
+          <button class="btn owner-only" id="resetBoard" title="Đặt lại cột và tiến độ">Đặt lại</button>
+          <input class="search" id="q" placeholder="Tìm ticket… ( / )">
+        </div>
+        <div class="board" id="board"></div>
+      </section>
+
+      <section class="panel">
+        <div class="ph">
+          <h2>Timeline</h2><span class="count owner-only">kéo trên dòng để lên lịch · kéo thanh để dời · kéo 2 mép để đổi độ dài · double-click để xóa</span>
+          <div class="spacer"></div>
+          <div class="seg" id="tlSeg"><button data-w="2">2 tuần</button><button data-w="4">4 tuần</button><button data-w="8">8 tuần</button></div>
+        </div>
+        <div class="tl-head" id="tlHead"></div>
+        <div id="tlBody"></div>
+        <div class="tl-legend">
+          <span><s style="background:rgba(0,255,255,.2);border-color:var(--c-doing)"></s>Kế hoạch (bạn kéo)</span>
+          <span><s style="border-style:dashed;border-color:var(--c-doing)"></s>Tự động: từ lúc chuyển In progress tới hôm nay</span>
+          <span><s style="background:rgba(220,255,40,.25);border-color:var(--c-done)"></s>Done (ngày theo Jira)</span>
+          <span><s style="border-color:var(--red);box-shadow:0 0 0 1px var(--red)"></s>Trễ kế hoạch</span>
+          <span><s style="background:var(--accent);width:2px;border:0"></s>Hôm nay</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2>Hoạt động tuần này</h2><span class="count">theo changelog Jira, giờ Việt Nam</span></div>
+        <div class="daystrip" id="days"></div>
+        <ul class="tl" id="activity"></ul>
+      </section>
+
+      <section class="panel owner-only" id="updatePanel">
+        <div class="ph"><h2>Cập nhật hàng tuần</h2></div>
+        <ol class="steps">
+          <li>Mở Claude Code tại <b>D:\QuocPhan</b> và gửi câu lệnh bên dưới. Claude đọc Jira (chỉ Atlassian MCP), ghi <b>data/dash.json</b> trên máy bạn rồi đẩy lên server bằng <b>scripts/push-data.js</b>. Dữ liệu Jira không bao giờ nằm trong git.</li>
+          <li>Tải lại trang (F5). Vị trí thẻ, <b>% tiến độ</b>, <b>Timeline</b>, <b>Focus</b> và <b>Ghi chú</b> lưu trên server nên vẫn giữ nguyên. Ticket nào Done trên Jira sẽ tự sang cột Done.</li>
+          <li>Thứ Sáu: bấm <b>Copy báo cáo tuần</b> để dán vào meeting / chat.</li>
+        </ol>
+        <div class="prompt"><code id="promptText">Cập nhật Work Dashboard từ Jira cho tuần này</code><button class="btn" id="copyPrompt">Copy</button></div>
+      </section>
+    </main>
+
+    <aside>
+      <section class="panel owner-only" id="accessPanel">
+        <div class="ph"><h2>Người truy cập</h2><span class="count" id="accessCount"></span><div class="spacer"></div><button class="btn" id="accessRefresh" title="Tải lại" style="padding:3px 9px;font-size:12px">↻</button></div>
+        <ul class="focus" id="accessList"></ul>
+        <details class="alog"><summary>Lịch sử truy cập</summary><ul class="tl" id="accessLog"></ul></details>
+        <div class="hint">Chỉ bạn thấy mục này. Tên người xem do họ tự nhập khi đăng nhập bằng mật khẩu xem.</div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2>Focus tuần này</h2><span class="count" id="focusCount"></span></div>
+        <ul class="focus" id="focus"></ul>
+        <div class="addrow"><input class="inp" id="focusInp" placeholder="Thêm việc ưu tiên…"><button class="btn" id="focusAdd">Thêm</button></div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2>Đang chờ / Rủi ro</h2></div>
+        <ul class="focus" id="risks"></ul>
+      </section>
+
+      <section class="panel epic" id="epicPanel">
+        <div class="ph"><h2>Epic</h2></div>
+        <div class="name" id="epicName"></div>
+        <div class="bar"><i id="epicBar"></i></div>
+        <div class="nums"><span id="epicNums"></span><span id="epicPct"></span></div>
+        <div class="hint" id="sprintInfo"></div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2>Ghi chú tuần</h2><span class="count" id="noteSaved"></span></div>
+        <textarea id="notes" placeholder="Blocker, quyết định, điều cần nói trong meeting…"></textarea>
+        <div class="hint" id="notesHint">Tự lưu lên server, theo từng tuần. Người xem chỉ đọc được.</div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2>Lịch sử theo tuần</h2><span class="count">ticket Done</span></div>
+        <div class="hist" id="hist"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+<div class="pop" id="pop" role="tooltip" hidden></div>
+<div class="toast" id="toast"></div>
+
+<script>
+function main() {
+  const D = window.DASH;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  if (!D) { document.body.innerHTML = '<p style="padding:40px">Không tìm thấy data.js — đặt file cạnh index.html.</p>'; return; }
+
+  const COLS = [
+    {id:'todo',   name:'To do',            c:'var(--c-todo)'},
+    {id:'doing',  name:'In progress',      c:'var(--c-doing)'},
+    {id:'review', name:'Review / Testing', c:'var(--c-review)'},
+    {id:'done',   name:'Done tuần này',    c:'var(--c-done)'},
+  ];
+  const DAY = 864e5;
+  const parse = s => new Date(s.length <= 16 ? s + ':00+07:00' : s);
+  const now = new Date();
+  const wkStart = parse(D.week.start + 'T00:00');
+  const p2 = n => String(n).padStart(2, '0');
+  const fmtD = d => p2(d.getDate()) + '/' + p2(d.getMonth() + 1);
+  const fmtT = d => d.toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit', hour12:false});
+  const daysAgo = d => Math.floor((now - d) / DAY);
+  const link = k => D.jiraBase + k;
+  // trạng thái chung lưu trên server: S.g = board/tiến độ/timeline, S.w[tuần] = focus/ghi chú/hoạt động
+  const ME = window.ME, RO = ME.role !== 'owner';
+  const S = window.STATE; S.g = S.g || {}; S.w = S.w || {};
+  const clone = v => JSON.parse(JSON.stringify(v));
+  const store = {
+    get(k, def) { const v = (S.w[D.week.start] || {})[k]; return v === undefined ? def : clone(v); },
+    set(k, v) { if (RO) return; (S.w[D.week.start] = S.w[D.week.start] || {})[k] = v; scheduleSave(); }
+  };
+  const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1600); };
+  const copy = async (txt, msg) => { try { await navigator.clipboard.writeText(txt); } catch { const a = document.createElement('textarea'); a.value = txt; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } toast(msg); };
+
+  // ---- header
+  $('owner').textContent = D.owner + ' · Work Dashboard';
+  $('avatar').textContent = D.owner.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const wkEnd = parse(D.week.end + 'T00:00');
+  $('weekLabel').innerHTML = `<b>Tuần ${D.week.number}</b> · ${fmtD(wkStart)} – ${fmtD(wkEnd)}/${wkEnd.getFullYear()}`;
+  const synced = parse(D.syncedAt);
+  const age = daysAgo(synced);
+  const stale = age >= 7 || now - wkStart >= 7 * DAY;
+  $('syncText').textContent = `Jira sync ${fmtD(synced)} ${fmtT(synced)}` + (age > 0 ? ` · ${age} ngày trước` : '') + (stale ? ' · cần cập nhật' : '');
+  $('sync').classList.toggle('stale', stale);
+
+  // ---- board state: bạn tự kéo thẻ (lưu trong trình duyệt); Done chỉ theo Jira
+  // tlWeeks là tùy chọn hiển thị riêng của từng người xem → để trong trình duyệt
+  const gget = (k, d) => { if (k === 'tlWeeks') return +(localStorage.getItem('qp-dash:tlWeeks') || d); const v = S.g[k]; return v === undefined ? d : clone(v); };
+  const gset = (k, v) => { if (k === 'tlWeeks') return localStorage.setItem('qp-dash:tlWeeks', v); if (RO) return; S.g[k] = v; scheduleSave(); };
+  let boardCols = gget('cols', {}), boardProg = gget('prog', {});
+  const isJiraDone = i => /^done$/i.test(i.status || '');
+  function applyState() {
+    D.issues.forEach(i => {
+      const mine = boardCols[i.key];
+      i.col = isJiraDone(i) ? 'done' : (mine && mine !== 'done' ? mine : 'todo');
+      i.prog = isJiraDone(i) ? 100 : (boardProg[i.key] ?? 0);
+    });
+  }
+  const colName = id => COLS.find(c => c.id === id)?.name ?? id;
+  function logMove(key, text) { if (RO) return; const m = store.get('moves', []); m.push({t: new Date().toISOString(), key, text, local: true, by: ME.name}); store.set('moves', m); }
+  function setCol(key, col) {
+    if (RO) return;
+    const i = D.issues.find(x => x.key === key);
+    if (!i || isJiraDone(i) || col === 'done' || i.col === col) return;
+    logMove(key, `Board: ${colName(i.col)} → ${colName(col)}`);
+    boardCols[key] = col; gset('cols', boardCols);
+    renderAll(); toast(`${key} → ${colName(col)}`);
+  }
+  function setProg(key, v) {
+    if (RO) return;
+    boardProg[key] = v; gset('prog', boardProg);
+    const i = D.issues.find(x => x.key === key); if (i) i.prog = v;
+  }
+
+  // ---- KPIs
+  const mine = D.issues.filter(i => i.role === 'assignee');
+  const pct = D.epicMine ? Math.round(100 * D.epicMine.done / D.epicMine.total) : 0;
+  function renderKpis() {
+    const cnt = c => mine.filter(i => i.col === c).length;
+    const waiting = D.issues.filter(i => i.role !== 'assignee' && i.col !== 'done').length;
+    const open = mine.filter(i => i.col !== 'done');
+    const avg = open.length ? Math.round(open.reduce((s, i) => s + i.prog, 0) / open.length) : 0;
+    const kpis = [
+      {lbl:'Done tuần này', val:cnt('done'), sub:'theo Jira', k:'var(--c-done)'},
+      {lbl:'In progress', val:cnt('doing'), sub:`tiến độ TB việc mở: ${avg}%`, k:'var(--c-doing)'},
+      {lbl:'Review / Testing', val:cnt('review'), sub:'chờ review / test', k:'var(--c-review)'},
+      {lbl:'To do', val:cnt('todo'), sub:`${D.sprint?.name ?? ''}`, k:'var(--c-todo)'},
+      {lbl:'Test / theo dõi', val:waiting, sub:'ticket người khác', k:'var(--blue)'},
+    ];
+    $('kpis').innerHTML = kpis.map(k => `<div class="kpi" style="--k:${k.k}"><div class="lbl">${k.lbl}</div><div class="val">${k.val}</div><div class="sub">${esc(k.sub)}</div></div>`).join('');
+  }
+
+  // ---- board
+  let role = 'all', q = '';
+  function card(i, c) {
+    const done = i.col === 'done';
+    const up = parse(i.updated), idle = daysAgo(up);
+    const tag = i.role === 'tester' ? `<span class="tag tester">Tester</span>` : i.role === 'watch' ? `<span class="tag watch">Theo dõi</span>` : `<span class="tag">${esc(i.type)}</span>`;
+    const meta = [
+      `<span class="jira">Jira: ${esc(i.status)}</span>`,
+      i.owner ? `👤 ${esc(i.owner)}` : '',
+      done && i.resolved ? `✓ ${fmtD(parse(i.resolved))} ${fmtT(parse(i.resolved))}` : '',
+      !done && idle > 30 ? `<span class="warn">⏸ Jira ${idle} ngày chưa cập nhật</span>` : '',
+      i.spentH ? `⏱ ${i.spentH}h log` : '',
+    ].filter(Boolean).map(s => `<span>${s}</span>`).join('');
+    const idx = COLS.findIndex(x => x.id === i.col);
+    const prog = done
+      ? `<div class="prog"><div class="bar"><i style="width:100%"></i></div><span>100%</span></div>`
+      : `<div class="prog"><input type="range" min="0" max="100" step="10" value="${i.prog}" ${RO ? 'disabled' : ''} aria-label="Tiến độ ${esc(i.key)}"><span>${i.prog}%</span></div>
+         ${RO ? '' : '<div class="mv">' + (idx > 0 ? `<button data-mv="${COLS[idx - 1].id}" title="Chuyển sang ${COLS[idx - 1].name}">‹ ${COLS[idx - 1].name}</button>` : '<span></span>') + (idx < 2 ? `<button data-mv="${COLS[idx + 1].id}" title="Chuyển sang ${COLS[idx + 1].name}">${COLS[idx + 1].name} ›</button>` : '') + '</div>'}`;
+    return `<div class="card ${done ? 'locked' : ''}" style="--c:${c.c}" data-key="${esc(i.key)}" draggable="${!done && !RO}">
+      <div class="top"><a class="key mono" href="${esc(link(i.key))}" target="_blank" rel="noopener" draggable="false">${esc(i.key)} ↗</a>${tag}</div>
+      <div class="ttl">${esc(i.summary)}</div>
+      <div class="meta">${meta}</div>
+      ${prog}
+      ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}</div>`;
+  }
+  const visible = () => D.issues.filter(i =>
+      (role === 'all' || (role === 'assignee' ? i.role === 'assignee' : i.role !== 'assignee')) &&
+      (!q || (i.key + ' ' + i.summary + ' ' + (i.owner || '')).toLowerCase().includes(q)));
+  function renderBoard() {
+    const list = visible();
+    $('boardCount').textContent = `${list.length} ticket` + (RO ? ' · chế độ xem' : ' · kéo thẻ để đổi cột');
+    $('board').innerHTML = COLS.map(c => {
+      const items = list.filter(i => i.col === c.id);
+      return `<div class="col ${c.id === 'done' ? 'nodrop' : ''}" data-col="${c.id}"><div class="colh" style="--c:${c.c}"><i></i>${c.name}<span>${items.length}</span></div>
+        ${c.id === 'done' ? '<div class="colhint">Tự động khi ticket Done trên Jira</div>' : ''}
+        ${items.map(i => card(i, c)).join('') || '<div class="empty">Thả thẻ vào đây</div>'}</div>`;
+    }).join('');
+    renderTimeline();
+  }
+  // drag & drop
+  let dragKey = null;
+  const B = $('board');
+  B.addEventListener('dragstart', e => { const c = e.target.closest?.('.card'); if (!c || c.classList.contains('locked')) return; dragKey = c.dataset.key; c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragKey); });
+  B.addEventListener('dragend', () => { dragKey = null; B.querySelectorAll('.dragging,.over').forEach(x => x.classList.remove('dragging', 'over')); });
+  B.addEventListener('dragover', e => { const col = e.target.closest('.col'); if (!dragKey || !col || col.dataset.col === 'done') return; e.preventDefault(); B.querySelectorAll('.col.over').forEach(x => x !== col && x.classList.remove('over')); col.classList.add('over'); });
+  B.addEventListener('dragleave', e => { const col = e.target.closest('.col'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('over'); });
+  B.addEventListener('drop', e => { const col = e.target.closest('.col'); if (!dragKey || !col) return; e.preventDefault(); setCol(dragKey, col.dataset.col); });
+  // move buttons + progress
+  B.addEventListener('click', e => { const b = e.target.closest('[data-mv]'); if (b) setCol(b.closest('.card').dataset.key, b.dataset.mv); });
+  B.addEventListener('pointerdown', e => { if (e.target.type === 'range') e.target.closest('.card').draggable = false; });
+  document.addEventListener('pointerup', () => !RO && B.querySelectorAll('.card:not(.locked)').forEach(c => c.draggable = true));
+  B.addEventListener('input', e => { if (e.target.type === 'range') e.target.nextElementSibling.textContent = e.target.value + '%'; });
+  B.addEventListener('change', e => { if (e.target.type !== 'range') return; const k = e.target.closest('.card').dataset.key; const v = +e.target.value; logMove(k, `Tiến độ → ${v}%`); setProg(k, v); renderKpis(); renderActivity(); });
+  $('resetBoard').onclick = () => { if (!confirm('Đưa mọi thẻ (trừ Done) về To do, tiến độ về 0% và xóa lịch trên Timeline?')) return; boardCols = {}; boardProg = {}; plan = {}; gset('cols', {}); gset('prog', {}); gset('plan', {}); renderAll(); };
+
+  $('roleSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    role = b.dataset.r; [...$('roleSeg').children].forEach(x => x.classList.toggle('on', x === b)); renderBoard();
+  });
+  $('q').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); renderBoard(); });
+  document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); $('q').focus(); } });
+
+  // ---- timeline (Gantt): bạn tự kéo để lên kế hoạch; ngày Done lấy từ Jira
+  let plan = gget('plan', {}), tlWeeks = gget('tlWeeks', 4);
+  const ymd = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  const dIdx = d => Math.floor((d - wkStart) / DAY);
+  const idxDate = k => new Date(wkStart.getTime() + k * DAY);
+  const todayIdx = dIdx(now);
+  const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+  function firstStart(key) {
+    const m = store.get('moves', []).filter(x => x.key === key && /→ (In progress|Review)/.test(x.text)).sort((a, b) => parse(a.t) - parse(b.t))[0];
+    return m ? dIdx(parse(m.t)) : null;
+  }
+  function span(i) {
+    const p = plan[i.key];
+    if (i.col === 'done') {
+      const e = i.resolved ? dIdx(parse(i.resolved)) : todayIdx;
+      const s = p ? Math.min(dIdx(parse(p.s + 'T00:00')), e) : (firstStart(i.key) ?? e);
+      return {s, e, kind: 'done'};
+    }
+    if (p) return {s: dIdx(parse(p.s + 'T00:00')), e: dIdx(parse(p.e + 'T00:00')), kind: 'plan'};
+    if (i.col !== 'todo') { const s = firstStart(i.key) ?? todayIdx; return {s, e: Math.max(s, todayIdx), kind: 'auto'}; }
+    return null;
+  }
+  const isLate = (i, sp) => sp && sp.kind === 'plan' && sp.e < todayIdx;
+  function renderTimeline() {
+    const n = tlWeeks * 7, X = k => (k / n * 100) + '%';
+    [...$('tlSeg').children].forEach(b => b.classList.toggle('on', +b.dataset.w === tlWeeks));
+    let wk = '', dd = '';
+    for (let w = 0; w < tlWeeks; w++) wk += '<div style="left:' + X(w * 7) + ';width:' + X(7) + '">Tuần ' + fmtD(idxDate(w * 7)) + '</div>';
+    if (n <= 28) for (let k = 0; k < n; k++) { const d = idxDate(k); dd += '<div class="' + (k === todayIdx ? 'today' : '') + '" style="left:' + X(k) + ';width:' + X(1) + '">' + WD[d.getDay()] + '<b>' + d.getDate() + '</b></div>'; }
+    $('tlHead').innerHTML = '<div class="wk">' + wk + '</div><div class="dd">' + dd + '</div>';
+    const bg = 'background-image:linear-gradient(90deg,rgba(44,70,81,.55) 1px,transparent 1px),repeating-linear-gradient(90deg,transparent 0 ' + (500 / n) + '%,rgba(255,255,255,.035) ' + (500 / n) + '% ' + (700 / n) + '%);background-size:' + (100 / n) + '% 100%,100% 100%';
+    const nowLine = todayIdx >= 0 && todayIdx < n ? '<div class="tl-now" style="left:calc(' + X(todayIdx) + ' + ' + (50 / n) + '%)"></div>' : '';
+    const rows = visible().filter(i => i.col !== 'done' || (i.resolved && dIdx(parse(i.resolved)) >= 0));
+    $('tlBody').innerHTML = rows.map(i => {
+      const c = COLS.find(x => x.id === i.col), sp = span(i);
+      let bar = '';
+      if (sp) {
+        const a = Math.max(0, sp.s), b = Math.min(n - 1, sp.e), late = isLate(i, sp);
+        if (b >= a) {
+          const short = (b - a + 1) * (100 / n) < 9;
+          const lbl = sp.kind === 'done' ? '✓ Done ' + fmtD(idxDate(sp.e)) : i.prog + '%' + (late ? ' · trễ' : '');
+          bar = '<div class="tl-bar ' + sp.kind + (late ? ' late' : '') + '" style="left:' + X(a) + ';width:' + X(b - a + 1) + ';--c:' + c.c + '" title="' + esc(i.key) + ': ' + fmtD(idxDate(sp.s)) + ' – ' + fmtD(idxDate(sp.e)) + '">'
+            + '<i style="width:' + i.prog + '%"></i>' + (sp.kind !== 'done' ? '<span class="h l"></span><span class="h r"></span>' : '') + (short ? '' : '<em>' + lbl + '</em>') + '</div>'
+            + (short ? '<span class="tl-lab" style="left:calc(' + X(b + 1) + ' + 6px)">' + lbl + '</span>' : '');
+        } else bar = sp.e < 0 ? '<div class="tl-off">← ' + fmtD(idxDate(sp.e)) + '</div>' : '<div class="tl-off r">' + fmtD(idxDate(sp.s)) + ' →</div>';
+      }
+      return '<div class="tl-row"><div class="tl-lbl"><i style="background:' + c.c + '"></i><a class="key mono" href="' + esc(link(i.key)) + '" target="_blank" rel="noopener">' + esc(i.key) + '</a><span title="' + esc(i.summary) + '">' + esc(i.summary) + '</span></div>'
+        + '<div class="tl-track' + (i.col === 'done' ? ' locked' : '') + '" data-key="' + esc(i.key) + '" style="' + bg + '">' + nowLine + bar
+        + (!sp ? '<span class="tl-hint">Kéo để lên lịch</span>' : '') + '</div></div>';
+    }).join('') || '<div class="empty">Không có ticket</div>';
+  }
+  $('tlSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tlWeeks = +b.dataset.w; gset('tlWeeks', tlWeeks); renderTimeline(); });
+  const TB = $('tlBody');
+  let tdrag = null;
+  function tlPreview() {
+    const d = tdrag, n = tlWeeks * 7, X = k => (k / n * 100) + '%';
+    let b = d.track.querySelector('.tl-bar');
+    if (!b) { b = document.createElement('div'); b.className = 'tl-bar plan'; b.style.setProperty('--c', 'var(--c-doing)'); b.innerHTML = '<em></em>'; d.track.append(b); d.track.querySelector('.tl-hint')?.remove(); }
+    const a = Math.max(0, d.s), e = Math.min(n - 1, d.e);
+    b.style.left = X(a); b.style.width = X(Math.max(1, e - a + 1)); b.classList.add('dragging');
+    b.querySelector('em').textContent = fmtD(idxDate(d.s)) + ' – ' + fmtD(idxDate(d.e));
+  }
+  TB.addEventListener('pointerdown', e => {
+    if (RO) return;
+    const track = e.target.closest('.tl-track'); if (!track || track.classList.contains('locked') || e.button !== 0) return;
+    const i = D.issues.find(x => x.key === track.dataset.key), sp = span(i);
+    const rect = track.getBoundingClientRect(), w = rect.width / (tlWeeks * 7);
+    const at = Math.floor((e.clientX - rect.left) / w), bar = e.target.closest('.tl-bar');
+    const mode = bar ? (e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : 'move') : 'new';
+    const s0 = bar ? sp.s : at, e0 = bar ? sp.e : at;
+    tdrag = {key: i.key, track, w, x0: e.clientX, at, mode, s0, e0, s: s0, e: e0, moved: mode === 'new'};
+    track.setPointerCapture(e.pointerId); e.preventDefault();
+    if (mode === 'new') tlPreview();
+  });
+  TB.addEventListener('pointermove', e => {
+    const d = tdrag; if (!d) return;
+    const k = Math.round((e.clientX - d.x0) / d.w); if (k) d.moved = true;
+    if (d.mode === 'move') { d.s = d.s0 + k; d.e = d.e0 + k; }
+    else if (d.mode === 'l') { d.s = Math.min(d.s0 + k, d.e0); }
+    else if (d.mode === 'r') { d.e = Math.max(d.e0 + k, d.s0); }
+    else { const b = d.at + k; d.s = Math.min(d.at, b); d.e = Math.max(d.at, b); }
+    if (d.moved) tlPreview();
+  });
+  TB.addEventListener('pointerup', () => {
+    const d = tdrag; tdrag = null; if (!d || !d.moved) return;
+    plan[d.key] = {s: ymd(idxDate(d.s)), e: ymd(idxDate(d.e))}; gset('plan', plan);
+    logMove(d.key, 'Timeline: ' + fmtD(idxDate(d.s)) + ' – ' + fmtD(idxDate(d.e)));
+    renderTimeline(); renderActivity(); renderRisks();
+  });
+  TB.addEventListener('pointercancel', () => { tdrag = null; renderTimeline(); });
+  TB.addEventListener('dblclick', e => {
+    if (RO) return;
+    const b = e.target.closest('.tl-bar'); if (!b) return; const k = b.closest('.tl-track').dataset.key;
+    if (plan[k]) { delete plan[k]; gset('plan', plan); logMove(k, 'Timeline: xóa lịch'); renderTimeline(); renderActivity(); renderRisks(); }
+  });
+
+  // ---- activity + day strip (Jira + thao tác board của bạn)
+  const names = ['T2', 'T3', 'T4', 'T5', 'T6'];
+  function renderActivity() {
+    const acts = [...(D.activity || []), ...store.get('moves', [])].sort((a, b) => parse(b.t) - parse(a.t));
+    $('days').innerHTML = names.map((n, idx) => {
+      const d0 = new Date(wkStart.getTime() + idx * DAY), d1 = new Date(d0.getTime() + DAY);
+      const k = acts.filter(a => { const t = parse(a.t); return t >= d0 && t < d1; }).length;
+      const today = now >= d0 && now < d1;
+      return `<div class="day ${today ? 'today' : ''} ${k ? '' : 'zero'}"><div class="d">${n} ${fmtD(d0)}</div><div class="n">${k}</div></div>`;
+    }).join('');
+    $('activity').innerHTML = acts.slice(0, 40).map(a => { const t = parse(a.t); const i = D.issues.find(x => x.key === a.key);
+      return `<li><span class="when">${names[(t.getDay() + 6) % 7] ?? ''} ${fmtD(t)} · ${fmtT(t)}</span><a class="key mono" href="${esc(link(a.key))}" target="_blank" rel="noopener">${esc(a.key)}</a><span><span class="src ${a.local ? 'me' : ''}">${a.local ? (RO ? esc(a.by || D.owner) : 'Bạn') : 'Jira'}</span> ${esc(a.text)}${i ? ` <span style="color:var(--dim)">— ${esc(i.summary)}</span>` : ''}</span></li>`;
+    }).join('') || '<li><span class="empty">Chưa có hoạt động nào trong tuần.</span></li>';
+  }
+
+  // ---- focus (localStorage, per week)
+  let focus = store.get('focus', null) || (D.suggestedFocus || []).map(t => ({t, done:false}));
+  const saveFocus = () => { store.set('focus', focus); renderFocus(); };
+  function renderFocus() {
+    $('focusCount').textContent = focus.length ? `${focus.filter(f => f.done).length}/${focus.length}` : '';
+    $('focus').innerHTML = focus.map((f, i) => `<li class="${f.done ? 'done' : ''}" data-i="${i}">
+      <input type="checkbox" ${f.done ? 'checked' : ''} ${RO ? 'disabled' : ''}><span class="txt" contenteditable="${!RO}" spellcheck="false">${esc(f.t)}</span><button class="x" title="Xóa">×</button></li>`).join('')
+      || '<li><span class="empty" style="width:100%">Chưa có focus — thêm 2–3 việc quan trọng nhất tuần.</span></li>';
+  }
+  $('focus').addEventListener('change', e => { const li = e.target.closest('li'); focus[li.dataset.i].done = e.target.checked; saveFocus(); });
+  $('focus').addEventListener('click', e => { if (e.target.classList.contains('x')) { focus.splice(e.target.closest('li').dataset.i, 1); saveFocus(); } });
+  $('focus').addEventListener('focusout', e => { if (e.target.classList.contains('txt')) { const i = e.target.closest('li').dataset.i; const t = e.target.textContent.trim(); if (t) focus[i].t = t; else focus.splice(i, 1); saveFocus(); } });
+  $('focus').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('txt')) { e.preventDefault(); e.target.blur(); } });
+  const addFocus = () => { const v = $('focusInp').value.trim(); if (!v) return; focus.push({t:v, done:false}); $('focusInp').value = ''; saveFocus(); };
+  $('focusAdd').onclick = addFocus;
+  $('focusInp').addEventListener('keydown', e => { if (e.key === 'Enter') addFocus(); });
+  renderFocus();
+
+  // ---- risks (computed)
+  function renderRisks() {
+  const risks = [];
+  D.issues.filter(i => i.role !== 'assignee' && i.col !== 'done').forEach(i =>
+    risks.push({k:i.key, t:`${i.status} · ${i.owner || ''} — ${i.note || i.summary}`, c:'var(--blue)'}));
+  mine.filter(i => i.col === 'todo' && daysAgo(parse(i.updated)) > 30).forEach(i =>
+    risks.push({k:i.key, t:`${daysAgo(parse(i.updated))} ngày Jira chưa động tới, vẫn ở To do — cần ước lượng / bắt đầu`, c:'var(--amber)'}));
+  D.issues.filter(i => i.col !== 'done' && isLate(i, span(i))).forEach(i =>
+    risks.unshift({k:i.key, t:`Trễ kế hoạch — hạn ${fmtD(idxDate(span(i).e))}, đang ${colName(i.col)} ${i.prog}%`, c:'var(--red)'}));
+  if (D.sprint && D.sprint.state === 'future') risks.push({k:'', t:`${D.sprint.name} chưa được start trên Jira`, c:'var(--muted)'});
+  if (stale) risks.unshift({k:'', t:'Dữ liệu Jira đã cũ — chạy "Cập nhật tuần"', c:'var(--red)'});
+  $('risks').innerHTML = risks.map(r => `<li><span style="width:8px;height:8px;border-radius:50%;background:${r.c};margin-top:7px;flex:none"></span>
+    <span class="txt" style="font-size:13px">${r.k ? `<a class="mono" style="color:var(--accent);text-decoration:none" href="${esc(link(r.k))}" target="_blank" rel="noopener">${esc(r.k)}</a> ` : ''}${esc(r.t)}</span></li>`).join('')
+    || '<li><span class="empty" style="width:100%">Không có gì cần chú ý 🎉</span></li>';
+  }
+  function renderAll() { applyState(); renderKpis(); renderBoard(); renderActivity(); renderRisks(); }
+  renderAll();
+
+  // ---- epic
+  if (D.epic && D.epicMine) {
+    $('epicName').innerHTML = `<a class="mono" style="color:var(--accent);text-decoration:none" href="${esc(link(D.epic.key))}" target="_blank" rel="noopener">${esc(D.epic.key)}</a> ${esc(D.epic.summary)}`;
+    $('epicBar').style.width = pct + '%';
+    $('epicNums').textContent = `${D.epicMine.done}/${D.epicMine.total} ticket của mình đã Done`;
+    $('epicPct').textContent = pct + '%';
+    $('sprintInfo').textContent = D.sprint ? `Sprint: ${D.sprint.name} (${D.sprint.state === 'future' ? 'chưa start' : D.sprint.state === 'active' ? 'đang chạy' : D.sprint.state})` : '';
+  } else $('epicPanel').hidden = true;
+
+  // ---- notes
+  $('notes').value = store.get('notes', '');
+  $('notes').readOnly = RO;
+  if (RO && !$('notes').value) $('notes').placeholder = 'Chưa có ghi chú.';
+  let nt; $('notes').addEventListener('input', () => { clearTimeout(nt); nt = setTimeout(() => { store.set('notes', $('notes').value); $('noteSaved').textContent = 'đã lưu ' + fmtT(new Date()); }, 400); });
+
+  // ---- history
+  const H = (D.history || []).slice(-12);
+  const max = Math.max(1, ...H.map(h => h.done));
+  $('hist').innerHTML = H.map(h => { const d = parse(h.week + 'T00:00');
+    return `<div class="b" title="Tuần ${fmtD(d)}: ${h.done} done, ${h.todo} todo"><em>${h.done}</em><i style="height:${Math.round(56 * h.done / max)}px"></i><small>${fmtD(d)}</small></div>`; }).join('')
+    || '<div class="empty">Chưa có lịch sử</div>';
+
+  // ---- ticket popover: rê chuột / focus vào mã ticket bất kỳ
+  const POP = $('pop'); let popT = null, popFor = null;
+  const keyOf = a => (a.getAttribute('href') || '').split('/browse/')[1];
+  const dt = s => { const d = parse(s); return fmtD(d) + '/' + d.getFullYear(); };
+  function popHtml(i) {
+    const c = COLS.find(x => x.id === i.col), p = plan[i.key];
+    const roleTxt = {assignee: 'Việc của mình', tester: 'Mình là tester', watch: 'Theo dõi'}[i.role] || '';
+    const rows = [
+      ['Người làm', i.owner || D.owner], ['Vai trò', roleTxt], ['Reporter', i.reporter],
+      ['Board', c.name + (i.col !== 'done' ? ' · ' + i.prog + '%' : '')],
+      ['Kế hoạch', p ? fmtD(parse(p.s + 'T00:00')) + ' – ' + fmtD(parse(p.e + 'T00:00')) : ''],
+      ['Tạo', i.created ? dt(i.created) : ''],
+      ['Cập nhật Jira', i.updated ? dt(i.updated) + ' (' + daysAgo(parse(i.updated)) + ' ngày trước)' : ''],
+      ['Done', i.resolved ? dt(i.resolved) + ' ' + fmtT(parse(i.resolved)) : ''],
+      ['Sprint', i.sprint], ['Epic', i.epic], ['Time log', i.spentH ? i.spentH + 'h' : ''],
+    ].filter(r => r[1]);
+    const cms = (i.comments || []).slice(0, 3);
+    return '<div class="ph1"><span class="k">' + esc(i.key) + '</span><span class="t">' + esc(i.type || '') + (i.priority ? ' · ' + esc(i.priority) : '') + '</span>'
+      + '<span class="pill" style="--c:' + c.c + '">Jira: ' + esc(i.status) + '</span></div>'
+      + '<h3>' + esc(i.summary) + '</h3>'
+      + (i.brief ? '<p class="brief">' + esc(i.brief) + '</p>' : '<p class="brief" style="color:var(--dim)">Chưa có tóm tắt — sẽ có ở lần cập nhật Jira tới.</p>')
+      + (i.ac && i.ac.length ? '<div class="sec">Tiêu chí hoàn thành</div><ul class="ac">' + i.ac.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>' : '')
+      + (i.note ? '<div class="nt">' + esc(i.note) + '</div>' : '')
+      + '<dl>' + rows.map(r => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl>'
+      + (cms.length ? '<div class="sec">Comment gần nhất</div>' + cms.map(m => '<div class="cm"><b>' + esc(m.by) + '</b><small>' + fmtD(parse(m.at)) + ' ' + fmtT(parse(m.at)) + '</small><br>' + esc(m.text) + '</div>').join('') : '')
+      + '<div class="ft"><a href="' + esc(link(i.key)) + '" target="_blank" rel="noopener">Mở trên Jira ↗</a>'
+      + (i.mr ? '<a href="' + esc(i.mr.url) + '" target="_blank" rel="noopener">' + esc(i.mr.label) + ' ↗</a>' : '') + '</div>';
+  }
+  function showPop(a, i) {
+    if (dragKey || tdrag) return;
+    popFor = a; POP.innerHTML = popHtml(i); POP.hidden = false; POP.classList.remove('on');
+    const r = a.getBoundingClientRect(), w = POP.offsetWidth, h = POP.offsetHeight;
+    let top = r.bottom + 8; if (top + h > innerHeight - 12) top = Math.max(12, r.top - h - 8);
+    const left = Math.min(Math.max(12, r.left), innerWidth - w - 12);
+    POP.style.top = top + 'px'; POP.style.left = left + 'px';
+    requestAnimationFrame(() => POP.classList.add('on'));
+  }
+  function hidePop() { popFor = null; POP.classList.remove('on'); POP.hidden = true; }
+  function onEnter(e) {
+    const a = e.target.closest && e.target.closest('a[href*="/browse/"]');
+    if (e.target.closest && e.target.closest('#pop')) { clearTimeout(popT); return; }
+    if (!a) return;
+    const i = D.issues.find(x => x.key === keyOf(a)); if (!i) return;
+    clearTimeout(popT); if (popFor === a) return;
+    popT = setTimeout(() => showPop(a, i), e.type === 'focusin' ? 0 : 250);
+  }
+  function onLeave(e) {
+    const el = e.target.closest && (e.target.closest('#pop') || e.target.closest('a[href*="/browse/"]'));
+    if (!el || el.contains(e.relatedTarget)) return;
+    clearTimeout(popT); popT = setTimeout(hidePop, 200);
+  }
+  document.addEventListener('mouseover', onEnter); document.addEventListener('mouseout', onLeave);
+  document.addEventListener('focusin', onEnter); document.addEventListener('focusout', onLeave);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hidePop(); });
+  addEventListener('scroll', () => { if (!POP.matches(':hover')) hidePop(); }, {passive: true});
+  document.addEventListener('dragstart', hidePop); document.addEventListener('pointerdown', e => { if (!e.target.closest('#pop')) { clearTimeout(popT); hidePop(); } });
+
+  // ---- người dùng hiện tại
+  $('me').innerHTML = '<span>' + esc(ME.name) + '</span><span class="role ' + ME.role + '">' + (RO ? 'Chỉ xem' : 'Chủ') + '</span><button class="btn" id="logout" title="Đăng xuất">Thoát</button>';
+  $('logout').onclick = async () => { await fetch('/api/logout', {method: 'POST'}); location.reload(); };
+
+  // ---- người truy cập (chỉ chủ dashboard)
+  const rel = ms => { const m = Math.round((Date.now() - ms) / 60e3); if (m < 1) return 'vừa xong'; if (m < 60) return m + ' phút trước'; const h = Math.round(m / 60); if (h < 24) return h + ' giờ trước'; return Math.round(h / 24) + ' ngày trước'; };
+  const ini = n => n.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+  function renderAccess() {
+    const A = window.ACCESS; if (!A) return;
+    const viewers = A.rows.filter(r => r.role !== 'owner');
+    $('accessCount').textContent = viewers.length + ' người xem';
+    $('accessList').innerHTML = A.rows.map(r => '<li class="acc"><span class="av ' + r.role + '">' + esc(ini(r.name)) + '</span><span class="who"><b>' + esc(r.name) + '</b>'
+      + ' <span class="role ' + r.role + '">' + (r.role === 'owner' ? 'Chủ' : 'Xem') + '</span><small>Lần cuối ' + rel(r.last) + ' · ' + r.visits + ' lượt · từ ' + fmtD(new Date(r.first)) + '</small></span>'
+      + (Date.now() - r.last < 10 * 60e3 ? '<span class="live" title="Hoạt động trong 10 phút qua"></span>' : '') + '</li>').join('')
+      || '<li><span class="empty" style="width:100%">Chưa có ai truy cập.</span></li>';
+    $('accessLog').innerHTML = A.log.map(l => { const d = new Date(l.t); return '<li><span class="when">' + fmtD(d) + ' · ' + fmtT(d) + '</span><span>' + esc(l.name) + ' <span style="color:var(--dim)">' + (l.ev === 'login' ? 'đăng nhập' : 'mở dashboard') + '</span></span></li>'; }).join('');
+  }
+  $('accessRefresh').onclick = async () => { const r = await fetch('/api/state'); if (r.ok) { window.ACCESS = (await r.json()).access; renderAccess(); toast('Đã tải lại'); } };
+  renderAccess();
+
+  // ---- actions
+  $('goUpdate').onclick = () => { $('updatePanel').scrollIntoView({behavior:'smooth'}); };
+  $('copyPrompt').onclick = () => copy($('promptText').textContent, 'Đã copy câu lệnh');
+  $('copyReport').onclick = () => {
+    const by = c => D.issues.filter(i => i.role === 'assignee' && i.col === c);
+    const line = i => `- ${i.key} ${i.summary}${i.col !== 'done' && i.prog ? ` — ${i.prog}%` : ''}${i.col !== 'done' && plan[i.key] ? ` [${fmtD(parse(plan[i.key].s + 'T00:00'))}–${fmtD(parse(plan[i.key].e + 'T00:00'))}]` : ''}${i.note ? ` (${i.note})` : ''}`;
+    const notes = $('notes').value.trim();
+    const txt = [
+      `${D.owner} — Tuần ${D.week.number} (${fmtD(wkStart)}–${fmtD(wkEnd)}/${wkEnd.getFullYear()})`, '',
+      '✅ Done:', ...(by('done').map(line).length ? by('done').map(line) : ['- (chưa có)']), '',
+      '🔄 Đang làm / review:', ...([...by('doing'), ...by('review')].map(line).length ? [...by('doing'), ...by('review')].map(line) : ['- (không)']), '',
+      '🧪 Test / theo dõi:', ...D.issues.filter(i => i.role !== 'assignee' && i.col !== 'done').map(i => `- ${i.key} ${i.summary} — ${colName(i.col)}${i.prog ? ` ${i.prog}%` : ''} (Jira: ${i.status}, ${i.owner || ''})`), '',
+      '🎯 Focus:', ...focus.map(f => `- [${f.done ? 'x' : ' '}] ${f.t}`), '',
+      '📋 Backlog:', ...by('todo').map(line),
+      ...(notes ? ['', '📝 Ghi chú:', notes] : []),
+    ].join('\n');
+    copy(txt, 'Đã copy báo cáo tuần');
+  };
+}
+
+// ---------- khởi động: đăng nhập → tải dữ liệu từ server → main()
+let SAVE_T = null;
+function setSave(t, err) { const el = document.getElementById('saveState'); if (el) { el.textContent = t; el.classList.toggle('err', !!err); } }
+async function putState(keepalive) {
+  return fetch('/api/state', {method: 'PUT', keepalive: !!keepalive, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({state: window.STATE})});
+}
+function scheduleSave() {
+  clearTimeout(SAVE_T); setSave('Đang lưu…');
+  SAVE_T = setTimeout(async () => {
+    SAVE_T = null;
+    try {
+      const r = await putState();
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || ('HTTP ' + r.status));
+      setSave('Đã lưu ' + new Date().toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit', hour12: false}));
+    } catch (e) { setSave('Lỗi lưu: ' + e.message, true); }
+  }, 600);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && SAVE_T) { clearTimeout(SAVE_T); SAVE_T = null; putState(true); } });
+
+function showLogin(msg) {
+  document.getElementById('app').hidden = true;
+  document.getElementById('login').hidden = false;
+  document.getElementById('lgErr').textContent = msg || '';
+  document.getElementById(document.getElementById('lgName').value ? 'lgPass' : 'lgName').focus();
+}
+async function boot() {
+  let r, j;
+  try { r = await fetch('/api/state', {credentials: 'same-origin'}); j = await r.json().catch(() => ({})); }
+  catch { return showLogin('Không kết nối được server.'); }
+  if (r.status === 401) return showLogin();
+  if (!r.ok) return showLogin(j.error || ('Lỗi server ' + r.status));
+  if (!j.data) return showLogin(j.me.role === 'owner' ? 'Đăng nhập thành công nhưng server chưa có dữ liệu Jira — chạy scripts/push-data.js.' : 'Dashboard chưa có dữ liệu.');
+  window.DASH = j.data; window.STATE = j.state || {}; window.ME = j.me; window.ACCESS = j.access || null;
+  document.body.classList.toggle('ro', j.me.role !== 'owner');
+  document.getElementById('login').hidden = true;
+  document.getElementById('app').hidden = false;
+  main();
+}
+document.getElementById('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = document.getElementById('lgBtn'); btn.disabled = true; document.getElementById('lgErr').textContent = '';
+  try {
+    const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name: document.getElementById('lgName').value, password: document.getElementById('lgPass').value})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { document.getElementById('lgErr').textContent = j.error || ('Lỗi ' + r.status); return; }
+    document.getElementById('lgPass').value = '';
+    await boot();
+  } finally { btn.disabled = false; }
+});
+boot();
+</script>
+</body>
+</html>

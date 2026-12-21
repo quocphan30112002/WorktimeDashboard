@@ -1,0 +1,6 @@
+# Jira snapshot and secrets stay on this machine only
+data/
+.dash-token
+.env*
+.vercel
+node_modules/
