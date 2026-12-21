@@ -237,8 +237,11 @@ textarea{width:100%;min-height:110px;resize:vertical;background:var(--bg);border
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--accent);color:var(--accent-ink);padding:8px 16px;border-radius:8px;font-weight:600;opacity:0;transition:.2s;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
 
-@media (max-width:1100px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,1fr)}}
-@media (max-width:720px){.board{grid-template-columns:1fr 1fr}.kpis{grid-template-columns:1fr 1fr}.tl li{grid-template-columns:1fr}}
+main,.grid>aside{min-width:0}
+.ph{flex-wrap:wrap}
+@media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:720px){.app{padding:14px 12px 32px}.board{grid-template-columns:1fr 1fr}.kpis{grid-template-columns:1fr 1fr}.tl li{grid-template-columns:1fr}.search{width:100%}}
+@media (max-width:480px){.board{grid-template-columns:1fr}}
 @media print{
   :root{--bg:#fff;--surface:#fff;--raise:#eee;--line:#ccc;--line2:#999;--text:#111;--muted:#444;--dim:#666;--accent:#065A82;--accent-ink:#fff}
   header .btn,.addrow,.search,.seg,#updatePanel,.focus .x{display:none!important}
@@ -852,6 +855,24 @@ async function boot() {
   document.getElementById('login').hidden = true;
   document.getElementById('app').hidden = false;
   main();
+  if (j.me.role !== 'owner') watchForUpdates(j);
+  const y = +sessionStorage.getItem('qp-dash:scroll'); if (y) { sessionStorage.removeItem('qp-dash:scroll'); requestAnimationFrame(() => scrollTo(0, y)); }
+}
+const verOf = j => JSON.stringify([j.state && j.state.savedAt, j.data && j.data.syncedAt, j.data && (j.data.issues || []).length]);
+function watchForUpdates(first) {
+  let ver = verOf(first), busy = false;
+  const check = async () => {
+    if (busy || document.visibilityState !== 'visible') return;
+    busy = true;
+    try {
+      const r = await fetch('/api/state?poll=1', {credentials: 'same-origin'});
+      if (!r.ok) return;
+      const j = await r.json();
+      if (j.data && verOf(j) !== ver) { sessionStorage.setItem('qp-dash:scroll', String(scrollY)); location.reload(); }
+    } catch {} finally { busy = false; }
+  };
+  setInterval(check, 30000);
+  document.addEventListener('visibilitychange', check);
 }
 document.getElementById('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
