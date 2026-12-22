@@ -11,12 +11,12 @@ module.exports = async (req, res) => {
   const auth = String(req.headers.authorization || '');
   const byToken = TOKEN && auth.startsWith('Bearer ') && safeEq(auth.slice(7), TOKEN);
   const me = session(req);
-  if (!byToken && !(me && me.role === 'owner')) return fail(res, 401, 'Không có quyền cập nhật dữ liệu.');
+  if (!byToken && !(me && me.role === 'owner')) return fail(res, 401, 'Not allowed to update data.');
   try {
     const d = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    if (!d || !Array.isArray(d.issues) || !d.week || !d.week.start) return fail(res, 400, 'Thiếu issues / week.start.');
+    if (!d || !Array.isArray(d.issues) || !d.week || !d.week.start) return fail(res, 400, 'Missing issues / week.start.');
     const json = JSON.stringify(d);
-    if (json.length > MAX_BYTES) return fail(res, 413, 'Dữ liệu quá lớn.');
+    if (json.length > MAX_BYTES) return fail(res, 413, 'Data too large.');
     await kv('SET', 'data', json);
     return ok(res, { ok: true, issues: d.issues.length, week: d.week.start });
   } catch (e) {

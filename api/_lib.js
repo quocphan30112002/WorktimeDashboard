@@ -66,8 +66,8 @@ const session = req => verify(cookies(req)[COOKIE]);
 const VID = 'qpvid';
 function device(ua) {
   ua = String(ua || '');
-  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Khác';
-  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Trình duyệt khác';
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Other';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Other browser';
   return br + ' / ' + os;
 }
 function place(req) {
@@ -82,7 +82,7 @@ function viewer(req, res) {
     const c = `${VID}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${400 * 86400}${ON_VERCEL ? '; Secure' : ''}`;
     res.setHeader('Set-Cookie', prev ? [].concat(prev, c) : c);
   }
-  return { name: 'Khách ' + id.slice(0, 4), role: 'viewer', vid: id };
+  return { name: 'Guest ' + id.slice(0, 4), role: 'viewer', vid: id };
 }
 function setSession(res, who) {
   const exp = Date.now() + SESSION_DAYS * 864e5;

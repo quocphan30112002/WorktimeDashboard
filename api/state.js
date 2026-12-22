@@ -4,8 +4,8 @@ const { kv, session, viewer, recordVisit, readVisitors, loadData, fail, ok } = r
 
 const MAX_BYTES = 512 * 1024;
 
-// Người xem không được thấy "Hoạt động tuần này": bỏ changelog Jira và lịch sử thao tác board.
-// Chỉ giữ, cho mỗi ticket, mốc chuyển sang In progress/Review đầu tiên — Timeline cần nó để vẽ thanh tự động.
+// Viewers must not see "This week's activity": drop the Jira changelog and the board action history.
+// Keep only, per ticket, the first move to In progress/Review — the Timeline needs it to draw the automatic bars.
 function stripActivity(out) {
   if (out.data) out.data = { ...out.data, activity: [] };
   const w = (out.state && out.state.w) || {};
@@ -23,7 +23,7 @@ function stripActivity(out) {
 
 module.exports = async (req, res) => {
   const me = session(req) || (req.method === 'GET' ? viewer(req, res) : null);
-  if (!me) return fail(res, 401, 'Chưa đăng nhập.');
+  if (!me) return fail(res, 401, 'Not signed in.');
   try {
     if (req.method === 'GET') {
       await recordVisit(me, 'view', req);
@@ -35,12 +35,12 @@ module.exports = async (req, res) => {
       return ok(res, out);
     }
     if (req.method === 'PUT') {
-      if (me.role !== 'owner') return fail(res, 403, 'Chỉ chủ dashboard mới sửa được.');
+      if (me.role !== 'owner') return fail(res, 403, 'Only the dashboard owner can edit.');
       const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
       const s = body.state;
-      if (!s || typeof s !== 'object' || Array.isArray(s)) return fail(res, 400, 'state không hợp lệ.');
+      if (!s || typeof s !== 'object' || Array.isArray(s)) return fail(res, 400, 'Invalid state.');
       const json = JSON.stringify({ g: s.g || {}, w: s.w || {}, savedAt: Date.now() });
-      if (json.length > MAX_BYTES) return fail(res, 413, 'Dữ liệu quá lớn.');
+      if (json.length > MAX_BYTES) return fail(res, 413, 'Data too large.');
       await kv('SET', 'state', json);
       return ok(res, { ok: true, savedAt: Date.now() });
     }
