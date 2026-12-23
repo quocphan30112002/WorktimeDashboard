@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const port = +process.argv[2] || 3939;
-const routes = { '/api/login': './api/login', '/api/logout': './api/logout', '/api/state': './api/state', '/api/data': './api/data' };
+const routes = { '/api/login': './api/login', '/api/logout': './api/logout', '/api/state': './api/state', '/api/data': './api/data', '/api/ping': './api/ping' };
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');

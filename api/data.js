@@ -18,6 +18,7 @@ module.exports = async (req, res) => {
     const json = JSON.stringify(d);
     if (json.length > MAX_BYTES) return fail(res, 413, 'Data too large.');
     await kv('SET', 'data', json);
+    await kv('SET', 'ver', String(Date.now()));
     return ok(res, { ok: true, issues: d.issues.length, week: d.week.start });
   } catch (e) {
     return fail(res, 500, e.message);

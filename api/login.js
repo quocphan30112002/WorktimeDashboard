@@ -1,4 +1,4 @@
-const { safeEq, setSession, recordVisit, sleep, fail, ok, SECRET } = require('./_lib');
+const { safeEq, setSession, touch, sleep, fail, ok, SECRET } = require('./_lib');
 
 const OWNER = process.env.OWNER_PASSWORD;
 const OWNER_NAME = process.env.OWNER_NAME || 'Quoc Phan';
@@ -13,6 +13,6 @@ module.exports = async (req, res) => {
 
   const who = { name: OWNER_NAME, role: 'owner' };
   setSession(res, who);
-  try { await recordVisit(who, 'login', req); } catch (e) { return fail(res, 500, e.message); }
+  try { await touch(who, req); } catch (e) { return fail(res, 500, e.message); }
   ok(res, { ok: true, me: who });
 };

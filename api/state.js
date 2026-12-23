@@ -1,6 +1,6 @@
 // GET  /api/state  → Jira data + shared board state (+ access list for the owner). Needs a session.
 // PUT  /api/state  → save board state. Owner only.
-const { kv, session, viewer, recordVisit, readVisitors, loadData, fail, ok } = require('./_lib');
+const { kv, session, viewer, touch, readAccess, loadData, fail, ok } = require('./_lib');
 
 const MAX_BYTES = 512 * 1024;
 
@@ -26,11 +26,11 @@ module.exports = async (req, res) => {
   if (!me) return fail(res, 401, 'Not signed in.');
   try {
     if (req.method === 'GET') {
-      await recordVisit(me, 'view', req);
+      await touch(me, req);
       const state = JSON.parse((await kv('GET', 'state')) || '{}');
       const data = await loadData();
-      const out = { me: { name: me.name, role: me.role }, data, state };
-      if (me.role === 'owner') out.access = await readVisitors();
+      const out = { me: { name: me.name, role: me.role }, data, state, ver: (await kv('GET', 'ver')) || '0' };
+      if (me.role === 'owner') out.access = await readAccess();
       else stripActivity(out);
       return ok(res, out);
     }
@@ -42,6 +42,7 @@ module.exports = async (req, res) => {
       const json = JSON.stringify({ g: s.g || {}, w: s.w || {}, savedAt: Date.now() });
       if (json.length > MAX_BYTES) return fail(res, 413, 'Data too large.');
       await kv('SET', 'state', json);
+      await kv('SET', 'ver', String(Date.now()));   // viewers' tabs reload when this changes
       return ok(res, { ok: true, savedAt: Date.now() });
     }
     return fail(res, 405, 'GET / PUT only');

@@ -9,7 +9,7 @@ const COOKIE = 'qpdash';
 const SESSION_DAYS = 30;
 
 // ---- storage: Upstash Redis REST, or an in-memory map for local dev only
-const mem = global.__qpMem || (global.__qpMem = { kv: new Map(), h: new Map(), l: new Map() });
+const mem = global.__qpMem || (global.__qpMem = { kv: new Map(), h: new Map(), l: new Map(), z: new Map() });
 function memCmd([c, k, ...a]) {
   switch (c.toUpperCase()) {
     case 'GET': return mem.kv.get(k) ?? null;
@@ -19,7 +19,12 @@ function memCmd([c, k, ...a]) {
     case 'HGETALL': return [...(mem.h.get(k) || new Map())].flat();
     case 'LPUSH': { const l = mem.l.get(k) || []; l.unshift(a[0]); mem.l.set(k, l); return l.length; }
     case 'LTRIM': { const l = mem.l.get(k) || []; mem.l.set(k, l.slice(+a[0], +a[1] + 1)); return 'OK'; }
-    case 'LRANGE': return (mem.l.get(k) || []).slice(+a[0], +a[1] + 1);
+    case 'LRANGE': { const l = mem.l.get(k) || []; return l.slice(+a[0], +a[1] < 0 ? l.length + +a[1] + 1 : +a[1] + 1); }
+    case 'HDEL': { const m = mem.h.get(k); return m && m.delete(a[0]) ? 1 : 0; }
+    case 'DEL': return [mem.kv, mem.h, mem.l, mem.z].reduce((n, m) => n + (m.delete(k) ? 1 : 0), 0);
+    case 'ZADD': { const z = (mem.z.get(k) || []).filter(e => e.m !== a[1]); z.push({ s: +a[0], m: a[1] }); z.sort((x, y) => x.s - y.s); mem.z.set(k, z); return 1; }
+    case 'ZREVRANGE': return [...(mem.z.get(k) || [])].reverse().slice(+a[0], +a[1] + 1).map(e => e.m);
+    case 'ZREMRANGEBYSCORE': { const lo = a[0] === '-inf' ? -Infinity : +a[0], hi = +a[1]; const z = mem.z.get(k) || []; const keep = z.filter(e => e.s < lo || e.s > hi); mem.z.set(k, keep); return z.length - keep.length; }
     default: throw new Error('unsupported ' + c);
   }
 }
@@ -93,27 +98,43 @@ function clearSession(res) {
   res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${ON_VERCEL ? '; Secure' : ''}`);
 }
 
-// ---- access log: one row per person + a rolling log of the last 200 visits
-const VISIT_GAP = 30 * 60e3; // a reload within 30 min is the same visit
-async function recordVisit(who, ev, req) {
+// ---- presence: who has the dashboard open right now. Hash "online" holds current sessions;
+// finished sessions move to the sorted set "visits" (score = end time), kept for 30 days.
+const ONLINE_MS = 75e3;          // tabs ping every 30 s → online if seen in the last 75 s
+const SESSION_GAP = 5 * 60e3;    // back within 5 min (reload, tab switch) = the same visit
+const LEAVE_GRACE = 60e3;        // a closed tab is logged after 1 min unless it comes back (reload)
+const LOG_DAYS = 30;
+const logSession = r => kv('ZADD', 'visits', r.last, JSON.stringify({ t: r.since, end: r.last, name: r.name, role: r.role, device: r.device, place: r.place }));
+async function touch(who, req, leave) {
   const now = Date.now();
-  const prev = JSON.parse((await kv('HGET', 'visitors', who.name)) || 'null');
-  const newVisit = !prev || ev === 'login' || now - prev.last > VISIT_GAP;
-  const row = { name: who.name, role: who.role, first: prev?.first || now, last: now, visits: (prev?.visits || 0) + (newVisit ? 1 : 0),
-    device: req ? device(req.headers['user-agent']) : prev?.device, place: (req && place(req)) || prev?.place || '' };
-  await kv('HSET', 'visitors', who.name, JSON.stringify(row));
-  if (newVisit) {
-    await kv('LPUSH', 'accesslog', JSON.stringify({ t: now, name: who.name, role: who.role, ev, device: row.device, place: row.place }));
-    await kv('LTRIM', 'accesslog', 0, 199);
-  }
+  const prev = JSON.parse((await kv('HGET', 'online', who.name)) || 'null');
+  if (leave && !prev) return;
+  const same = prev && now - prev.last <= SESSION_GAP;
+  if (prev && !same) await logSession(prev);            // an old session nobody swept yet
+  const row = { name: who.name, role: who.role, since: same ? prev.since : now, last: now, gone: !!leave,
+    device: req ? device(req.headers['user-agent']) : prev?.device || '', place: (req && place(req)) || prev?.place || '' };
+  await kv('HSET', 'online', who.name, JSON.stringify(row));
 }
-async function readVisitors() {
-  const flat = (await kv('HGETALL', 'visitors')) || [];
-  const rows = [];
-  for (let i = 1; i < flat.length; i += 2) rows.push(JSON.parse(flat[i]));
-  rows.sort((a, b) => b.last - a.last);
-  const log = ((await kv('LRANGE', 'accesslog', 0, 49)) || []).map(s => JSON.parse(s));
-  return { rows, log };
+async function sweep() {
+  const now = Date.now(), flat = (await kv('HGETALL', 'online')) || [], live = [];
+  for (let i = 1; i < flat.length; i += 2) {
+    const r = JSON.parse(flat[i]);
+    if (now - r.last > (r.gone ? LEAVE_GRACE : SESSION_GAP)) { await logSession(r); await kv('HDEL', 'online', r.name); }
+    else live.push(r);
+  }
+  await kv('ZREMRANGEBYSCORE', 'visits', '-inf', now - LOG_DAYS * 864e5);  // auto-delete after 30 days
+  return live;
+}
+async function readAccess() {
+  const old = (await kv('LRANGE', 'accesslog', 0, -1)) || [];   // one-time move from the old log format
+  if (old.length) {
+    for (const s of old) { const e = JSON.parse(s); await kv('ZADD', 'visits', e.t, JSON.stringify({ t: e.t, end: e.t, name: e.name, role: e.role, device: e.device, place: e.place })); }
+    await kv('DEL', 'accesslog'); await kv('DEL', 'visitors');
+  }
+  const now = Date.now(), live = await sweep();
+  const online = live.filter(r => !r.gone && now - r.last <= ONLINE_MS).sort((a, b) => a.since - b.since);
+  const log = ((await kv('ZREVRANGE', 'visits', 0, 199)) || []).map(s => JSON.parse(s));
+  return { now, online, log };
 }
 
 // Jira snapshot: Redis key "data" (pushed by scripts/push-data.js); local dev falls back to data/dash.json
@@ -128,4 +149,4 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function fail(res, code, msg) { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ error: msg })); }
 function ok(res, body) { res.statusCode = 200; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(body)); }
 
-module.exports = { kv, safeEq, session, viewer, setSession, clearSession, recordVisit, readVisitors, loadData, sleep, fail, ok, SECRET };
+module.exports = { kv, safeEq, session, viewer, setSession, clearSession, touch, readAccess, loadData, sleep, fail, ok, SECRET };
