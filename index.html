@@ -234,6 +234,27 @@ textarea{width:100%;min-height:110px;resize:vertical;background:var(--bg);border
 .prompt{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px dashed var(--line2);border-radius:8px;padding:8px 10px;margin:10px 0 0}
 .prompt code{flex:1;font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--accent)}
 
+/* milestones */
+.msline{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:11.5px;color:var(--muted);min-width:0}
+.msb{flex:none;background:none;border:1px solid var(--line2);border-radius:999px;padding:1px 8px;font-size:11px;color:var(--muted);cursor:pointer}
+.msb:hover{border-color:var(--accent);color:var(--accent)}
+.msnext{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.msnext.late{color:#ff8a82}
+.tl-ms{position:absolute;top:50%;width:11px;height:11px;margin:-6px 0 0 -6px;transform:rotate(45deg);background:var(--bg);border:2px solid var(--amber);border-radius:2px;z-index:3;cursor:pointer}
+.tl-ms:hover{box-shadow:0 0 0 3px rgba(242,193,78,.3)}
+.tl-ms.done{background:var(--accent);border-color:var(--accent)}
+.tl-ms.late{background:var(--red);border-color:var(--red)}
+.modal{position:fixed;inset:0;background:rgba(5,10,13,.72);display:grid;place-items:center;z-index:60}
+.mbox{width:560px;max-width:calc(100vw - 24px);max-height:calc(100vh - 40px);overflow:auto;background:var(--surface);border:1px solid var(--line2);border-radius:14px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.mbox .msttl{color:var(--muted);font-size:13px;margin:-4px 0 10px}
+.mslist li{align-items:center}
+.msd{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font-size:12px;color-scheme:dark;flex:none}
+.msd.late{border-color:var(--red);color:#ff8a82}
+.msd:disabled{opacity:1;color:var(--muted)}
+.pop .msi{display:flex;gap:8px;font-size:12px;color:var(--muted);margin:2px 0}
+.pop .msi b{font-weight:500;color:var(--text);flex:1;min-width:0}
+.pop .msi.done b{color:var(--dim);text-decoration:line-through}
+.pop .msi.late span{color:#ff8a82}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--accent);color:var(--accent-ink);padding:8px 16px;border-radius:8px;font-weight:600;opacity:0;transition:.2s;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
 
@@ -310,6 +331,7 @@ main,.grid>aside{min-width:0}
           <span><s style="background:rgba(220,255,40,.25);border-color:var(--c-done)"></s>Done (date from Jira)</span>
           <span><s style="border-color:var(--red);box-shadow:0 0 0 1px var(--red)"></s>Behind plan</span>
           <span><s style="background:var(--accent);width:2px;border:0"></s>Today</span>
+          <span><s style="width:9px;height:9px;transform:rotate(45deg);border:2px solid var(--amber);border-radius:2px;vertical-align:0"></s>Milestone (filled = done, red = overdue)</span>
         </div>
       </section>
 
@@ -368,6 +390,14 @@ main,.grid>aside{min-width:0}
         <div class="hist" id="hist"></div>
       </section>
     </aside>
+  </div>
+</div>
+<div class="modal" id="msModal" hidden>
+  <div class="mbox" role="dialog" aria-modal="true" aria-labelledby="msHead">
+    <div class="ph"><h2 id="msHead">Milestones</h2><span class="count mono" id="msKey"></span><div class="spacer"></div><button class="btn" id="msClose" title="Close (Esc)">×</button></div>
+    <div class="msttl" id="msTitle"></div>
+    <ul class="focus mslist" id="msList"></ul>
+    <div class="addrow owner-only"><input class="inp" id="msName" placeholder="New milestone…"><input class="msd" type="date" id="msDate" aria-label="Milestone date"><button class="btn" id="msAdd">Add</button></div>
   </div>
 </div>
 <div class="pop" id="pop" role="tooltip" hidden></div>
@@ -487,6 +517,7 @@ function main() {
       <div class="ttl">${esc(i.summary)}</div>
       <div class="meta">${meta}</div>
       ${prog}
+      ${msLine(i.key)}
       ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}</div>`;
   }
   const visible = () => D.issues.filter(i =>
@@ -512,7 +543,7 @@ function main() {
   B.addEventListener('dragleave', e => { const col = e.target.closest('.col'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('over'); });
   B.addEventListener('drop', e => { const col = e.target.closest('.col'); if (!dragKey || !col) return; e.preventDefault(); setCol(dragKey, col.dataset.col); });
   // move buttons + progress
-  B.addEventListener('click', e => { const b = e.target.closest('[data-mv]'); if (b) setCol(b.closest('.card').dataset.key, b.dataset.mv); });
+  B.addEventListener('click', e => { const m = e.target.closest('[data-ms]'); if (m) { e.preventDefault(); return openMs(m.dataset.ms); } const b = e.target.closest('[data-mv]'); if (b) setCol(b.closest('.card').dataset.key, b.dataset.mv); });
   B.addEventListener('pointerdown', e => { if (e.target.type === 'range') e.target.closest('.card').draggable = false; });
   document.addEventListener('pointerup', () => !RO && B.querySelectorAll('.card:not(.locked)').forEach(c => c.draggable = true));
   B.addEventListener('input', e => { if (e.target.type === 'range') e.target.nextElementSibling.textContent = e.target.value + '%'; });
@@ -533,6 +564,69 @@ function main() {
   const idxDate = k => new Date(wkStart.getTime() + k * DAY);
   const todayIdx = dIdx(now);
   const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  // ---- milestones per ticket: S.g.ms = {KEY: [{id, t, d:'YYYY-MM-DD', done}]}
+  let ms = gget('ms', {});
+  const msOf = k => (ms[k] || []).slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const msDay = m => dIdx(parse(m.d + 'T00:00'));
+  const msState = m => m.done ? 'done' : msDay(m) < todayIdx ? 'late' : 'up';
+  const msDate = m => fmtD(parse(m.d + 'T00:00'));
+  function msLine(key) {
+    const L = msOf(key);
+    if (!L.length) return RO || isJiraDone(D.issues.find(x => x.key === key) || {}) ? '' : '<div class="msline"><button class="msb" data-ms="' + esc(key) + '" title="Add milestones">+ Milestone</button></div>';
+    const done = L.filter(m => m.done).length, next = L.find(m => !m.done);
+    return '<div class="msline"><button class="msb" data-ms="' + esc(key) + '" title="' + (RO ? 'View' : 'Edit') + ' milestones">◆ ' + done + '/' + L.length + '</button>'
+      + (next ? '<span class="msnext ' + msState(next) + '" title="' + esc(next.t) + '">' + (msState(next) === 'late' ? 'Overdue: ' : 'Next: ') + esc(next.t) + ' · ' + msDate(next) + '</span>' : '<span class="msnext">All done ✓</span>') + '</div>';
+  }
+  function msDots(key, n, X) {
+    return msOf(key).map(m => { const k = msDay(m); if (k < 0 || k >= n) return '';
+      return '<span class="tl-ms ' + msState(m) + '" data-ms="' + esc(key) + '" style="left:calc(' + X(k) + ' + ' + (50 / n) + '%)" title="◆ ' + esc(m.t) + ' · ' + msDate(m) + (m.done ? ' · done' : msState(m) === 'late' ? ' · overdue' : '') + '"></span>'; }).join('');
+  }
+  let msFor = null;
+  const MM = $('msModal');
+  function saveMs() { gset('ms', ms); renderMsList(); renderBoard(); renderRisks(); }
+  function renderMsList() {
+    const i = D.issues.find(x => x.key === msFor); if (!i) return;
+    $('msKey').textContent = i.key; $('msTitle').textContent = i.summary;
+    $('msList').innerHTML = msOf(i.key).map(m => '<li class="' + (m.done ? 'done' : '') + '" data-id="' + esc(m.id) + '"><input type="checkbox" ' + (m.done ? 'checked' : '') + (RO ? ' disabled' : '') + ' aria-label="Done">'
+      + '<span class="txt" contenteditable="' + !RO + '" spellcheck="false">' + esc(m.t) + '</span>'
+      + '<input class="msd ' + (msState(m) === 'late' ? 'late' : '') + '" type="date" value="' + esc(m.d) + '"' + (RO ? ' disabled' : '') + ' aria-label="Date">'
+      + '<button class="x" title="Remove">×</button></li>').join('')
+      || '<li><span class="empty" style="width:100%">' + (RO ? 'No milestones for this ticket.' : 'No milestones yet — add the checkpoints for this ticket below.') + '</span></li>';
+  }
+  function openMs(key) {
+    msFor = key; hidePop(); renderMsList(); MM.hidden = false;
+    if (!RO) { const p = plan[key]; $('msDate').value = p && p.e >= ymd(now) ? p.e : ymd(now); setTimeout(() => $('msName').focus(), 0); }
+  }
+  const closeMs = () => { MM.hidden = true; msFor = null; };
+  const msFind = li => (ms[msFor] || []).find(m => m.id === li.dataset.id);
+  $('msClose').onclick = closeMs;
+  MM.addEventListener('click', e => { if (e.target === MM) closeMs(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !MM.hidden) closeMs(); });
+  $('msList').addEventListener('change', e => {
+    if (RO) return; const li = e.target.closest('li'), m = li && msFind(li); if (!m) return;
+    if (e.target.type === 'checkbox') { m.done = e.target.checked; logMove(msFor, (m.done ? 'Milestone done: ' : 'Milestone reopened: ') + m.t); }
+    else if (e.target.type === 'date' && e.target.value) { m.d = e.target.value; logMove(msFor, 'Milestone moved: ' + m.t + ' → ' + msDate(m)); }
+    saveMs();
+  });
+  $('msList').addEventListener('click', e => {
+    if (RO || !e.target.classList.contains('x')) return; const li = e.target.closest('li');
+    const L = ms[msFor] || []; const k = L.findIndex(m => m.id === li.dataset.id); if (k < 0) return;
+    logMove(msFor, 'Milestone removed: ' + L[k].t); L.splice(k, 1); if (!L.length) delete ms[msFor]; saveMs();
+  });
+  $('msList').addEventListener('focusout', e => {
+    if (RO || !e.target.classList.contains('txt')) return; const m = msFind(e.target.closest('li')); if (!m) return;
+    const t = e.target.textContent.trim(); if (t && t !== m.t) { m.t = t; saveMs(); } else e.target.textContent = m.t;
+  });
+  $('msList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('txt')) { e.preventDefault(); e.target.blur(); } });
+  function addMs() {
+    if (RO || !msFor) return; const t = $('msName').value.trim(), d = $('msDate').value; if (!t || !d) return toast(t ? 'Pick a date' : 'Type a milestone name');
+    (ms[msFor] = ms[msFor] || []).push({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t, d, done: false});
+    logMove(msFor, 'Milestone added: ' + t + ' · ' + fmtD(parse(d + 'T00:00')));
+    $('msName').value = ''; saveMs(); $('msName').focus();
+  }
+  $('msAdd').onclick = addMs;
+  $('msName').addEventListener('keydown', e => { if (e.key === 'Enter') addMs(); });
   function firstStart(key) {
     const m = store.get('moves', []).filter(x => x.key === key && /→ (In progress|Review)/.test(x.text)).sort((a, b) => parse(a.t) - parse(b.t))[0];
     return m ? dIdx(parse(m.t)) : null;
@@ -574,7 +668,7 @@ function main() {
       }
       return '<div class="tl-row"><div class="tl-lbl"><i style="background:' + c.c + '"></i><a class="key mono" href="' + esc(link(i.key)) + '" target="_blank" rel="noopener">' + esc(i.key) + '</a><span title="' + esc(i.summary) + '">' + esc(i.summary) + '</span></div>'
         + '<div class="tl-track' + (i.col === 'done' ? ' locked' : '') + '" data-key="' + esc(i.key) + '" style="' + bg + '">' + nowLine + bar
-        + (!sp ? '<span class="tl-hint">Drag to schedule</span>' : '') + '</div></div>';
+        + msDots(i.key, n, X) + (!sp ? '<span class="tl-hint">Drag to schedule</span>' : '') + '</div></div>';
     }).join('') || '<div class="empty">No tickets</div>';
   }
   $('tlSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tlWeeks = +b.dataset.w; gset('tlWeeks', tlWeeks); renderTimeline(); });
@@ -588,7 +682,9 @@ function main() {
     b.style.left = X(a); b.style.width = X(Math.max(1, e - a + 1)); b.classList.add('dragging');
     b.querySelector('em').textContent = fmtD(idxDate(d.s)) + ' – ' + fmtD(idxDate(d.e));
   }
+  TB.addEventListener('click', e => { const d = e.target.closest('.tl-ms'); if (d) openMs(d.dataset.ms); });
   TB.addEventListener('pointerdown', e => {
+    if (e.target.closest('.tl-ms')) return;
     if (RO) return;
     const track = e.target.closest('.tl-track'); if (!track || track.classList.contains('locked') || e.button !== 0) return;
     const i = D.issues.find(x => x.key === track.dataset.key), sp = span(i);
@@ -667,6 +763,8 @@ function main() {
   D.issues.filter(i => i.col !== 'done' && isLate(i, span(i))).forEach(i =>
     risks.unshift({k:i.key, t:`Behind plan — due ${fmtD(idxDate(span(i).e))}, currently ${colName(i.col)} ${i.prog}%`, c:'var(--red)'}));
   if (D.sprint && D.sprint.state === 'future') risks.push({k:'', t:`${D.sprint.name} hasn't been started in Jira`, c:'var(--muted)'});
+  D.issues.forEach(i => msOf(i.key).filter(m => msState(m) === 'late').forEach(m =>
+    risks.unshift({k:i.key, t:`Milestone overdue — “${m.t}” was due ${msDate(m)}`, c:'var(--red)'})));
   if (stale) risks.unshift({k:'', t:'Jira data is out of date — run the weekly update', c:'var(--red)'});
   $('risks').innerHTML = risks.map(r => `<li><span style="width:8px;height:8px;border-radius:50%;background:${r.c};margin-top:7px;flex:none"></span>
     <span class="txt" style="font-size:13px">${r.k ? `<a class="mono" style="color:var(--accent);text-decoration:none" href="${esc(link(r.k))}" target="_blank" rel="noopener">${esc(r.k)}</a> ` : ''}${esc(r.t)}</span></li>`).join('')
@@ -719,6 +817,7 @@ function main() {
       + '<h3>' + esc(i.summary) + '</h3>'
       + (i.brief ? '<p class="brief">' + esc(i.brief) + '</p>' : '<p class="brief" style="color:var(--dim)">No summary yet — it will come with the next Jira update.</p>')
       + (i.ac && i.ac.length ? '<div class="sec">Acceptance criteria</div><ul class="ac">' + i.ac.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>' : '')
+      + (msOf(i.key).length ? '<div class="sec">Milestones ' + msOf(i.key).filter(m => m.done).length + '/' + msOf(i.key).length + '</div>' + msOf(i.key).map(m => '<div class="msi ' + msState(m) + '">' + (m.done ? '✓' : '◇') + '<b>' + esc(m.t) + '</b><span>' + msDate(m) + (msState(m) === 'late' ? ' · overdue' : '') + '</span></div>').join('') : '')
       + (i.note ? '<div class="nt">' + esc(i.note) + '</div>' : '')
       + '<dl>' + rows.map(r => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl>'
       + (cms.length ? '<div class="sec">Latest comments</div>' + cms.map(m => '<div class="cm"><b>' + esc(m.by) + '</b><small>' + fmtD(parse(m.at)) + ' ' + fmtT(parse(m.at)) + '</small><br>' + esc(m.text) + '</div>').join('') : '')
@@ -817,6 +916,8 @@ function main() {
       '🧪 Testing / watching:', ...D.issues.filter(i => i.role !== 'assignee' && i.col !== 'done').map(i => `- ${i.key} ${i.summary} — ${colName(i.col)}${i.prog ? ` ${i.prog}%` : ''} (Jira: ${i.status}, ${i.owner || ''})`), '',
       '🎯 Focus:', ...focus.map(f => `- [${f.done ? 'x' : ' '}] ${f.t}`), '',
       '📋 Backlog:', ...by('todo').map(line),
+      ...(() => { const up = D.issues.flatMap(i => msOf(i.key).filter(m => !m.done).map(m => ({i, m}))).sort((a, b) => a.m.d < b.m.d ? -1 : 1);
+        return up.length ? ['', '◆ Upcoming milestones:', ...up.map(({i, m}) => `- ${msDate(m)} ${i.key} — ${m.t}${msState(m) === 'late' ? ' (overdue)' : ''}`)] : []; })(),
       ...(notes ? ['', '📝 Notes:', notes] : []),
     ].join('\n');
     copy(txt, 'Weekly report copied');
