@@ -578,9 +578,16 @@ function main() {
     return '<div class="msline"><button class="msb" data-ms="' + esc(key) + '" title="' + (RO ? 'View' : 'Edit') + ' milestones">◆ ' + done + '/' + L.length + '</button>'
       + (next ? '<span class="msnext ' + msState(next) + '" title="' + esc(next.t) + '">' + (msState(next) === 'late' ? 'Overdue: ' : 'Next: ') + esc(next.t) + ' · ' + msDate(next) + '</span>' : '<span class="msnext">All done ✓</span>') + '</div>';
   }
+  // timeline shows working days only (Mon–Fri): column c ↔ day index k (0 = Monday of this week)
+  const wdSplit = k => { const w = Math.floor(k / 7); return [w, k - w * 7]; };
+  const colS = k => { const [w, r] = wdSplit(k); return w * 5 + Math.min(r, 5); };   // start on a weekend → next Monday
+  const colE = k => { const [w, r] = wdSplit(k); return w * 5 + Math.min(r, 4); };   // end on a weekend → Friday
+  const colPos = k => { const [w, r] = wdSplit(k); return r < 5 ? w * 5 + r + 0.5 : w * 5 + 5; }; // day centre, or the Fri|Mon boundary
+  const dayOf = c => { const w = Math.floor(c / 5); return w * 7 + (c - w * 5); };
+  const spanCols = sp => { let a = colS(sp.s); const b = colE(sp.e); if (b < a) a = b; return [a, b]; }; // weekend-only span → shown on Friday
   function msDots(key, n, X) {
-    return msOf(key).map(m => { const k = msDay(m); if (k < 0 || k >= n) return '';
-      return '<span class="tl-ms ' + msState(m) + '" data-ms="' + esc(key) + '" style="left:calc(' + X(k) + ' + ' + (50 / n) + '%)" title="◆ ' + esc(m.t) + ' · ' + msDate(m) + (m.done ? ' · done' : msState(m) === 'late' ? ' · overdue' : '') + '"></span>'; }).join('');
+    return msOf(key).map(m => { const p = colPos(msDay(m)); if (p < 0 || p > n) return '';
+      return '<span class="tl-ms ' + msState(m) + '" data-ms="' + esc(key) + '" style="left:' + X(p) + '" title="◆ ' + esc(m.t) + ' · ' + msDate(m) + (m.done ? ' · done' : msState(m) === 'late' ? ' · overdue' : '') + '"></span>'; }).join('');
   }
   let msFor = null;
   const MM = $('msModal');
@@ -644,27 +651,28 @@ function main() {
   }
   const isLate = (i, sp) => sp && sp.kind === 'plan' && sp.e < todayIdx;
   function renderTimeline() {
-    const n = tlWeeks * 7, X = k => (k / n * 100) + '%';
+    const n = tlWeeks * 5, X = c => (c / n * 100) + '%';
     [...$('tlSeg').children].forEach(b => b.classList.toggle('on', +b.dataset.w === tlWeeks));
     let wk = '', dd = '';
-    for (let w = 0; w < tlWeeks; w++) wk += '<div style="left:' + X(w * 7) + ';width:' + X(7) + '">Week of ' + fmtD(idxDate(w * 7)) + '</div>';
-    if (n <= 28) for (let k = 0; k < n; k++) { const d = idxDate(k); dd += '<div class="' + (k === todayIdx ? 'today' : '') + '" style="left:' + X(k) + ';width:' + X(1) + '">' + WD[d.getDay()] + '<b>' + d.getDate() + '</b></div>'; }
+    for (let w = 0; w < tlWeeks; w++) wk += '<div style="left:' + X(w * 5) + ';width:' + X(5) + '">Week of ' + fmtD(idxDate(w * 7)) + '</div>';
+    if (tlWeeks <= 4) for (let c = 0; c < n; c++) { const k = dayOf(c), d = idxDate(k); dd += '<div class="' + (k === todayIdx ? 'today' : '') + '" style="left:' + X(c) + ';width:' + X(1) + '">' + WD[d.getDay()] + '<b>' + d.getDate() + '</b></div>'; }
     $('tlHead').innerHTML = '<div class="wk">' + wk + '</div><div class="dd">' + dd + '</div>';
-    const bg = 'background-image:linear-gradient(90deg,rgba(44,70,81,.55) 1px,transparent 1px),repeating-linear-gradient(90deg,transparent 0 ' + (500 / n) + '%,rgba(255,255,255,.035) ' + (500 / n) + '% ' + (700 / n) + '%);background-size:' + (100 / n) + '% 100%,100% 100%';
-    const nowLine = todayIdx >= 0 && todayIdx < n ? '<div class="tl-now" style="left:calc(' + X(todayIdx) + ' + ' + (50 / n) + '%)"></div>' : '';
+    const bg = 'background-image:linear-gradient(90deg,rgba(60,90,102,.95) 1px,transparent 1px),linear-gradient(90deg,rgba(44,70,81,.55) 1px,transparent 1px);background-size:' + (500 / n) + '% 100%,' + (100 / n) + '% 100%';
+    const tp = colPos(todayIdx);
+    const nowLine = tp >= 0 && tp <= n ? '<div class="tl-now" style="left:' + X(tp) + '"></div>' : '';
     const rows = visible().filter(i => i.col !== 'done' || (i.resolved && dIdx(parse(i.resolved)) >= 0));
     $('tlBody').innerHTML = rows.map(i => {
       const c = COLS.find(x => x.id === i.col), sp = span(i);
       let bar = '';
       if (sp) {
-        const a = Math.max(0, sp.s), b = Math.min(n - 1, sp.e), late = isLate(i, sp);
+        const [ca, cb] = spanCols(sp), a = Math.max(0, ca), b = Math.min(n - 1, cb), late = isLate(i, sp);
         if (b >= a) {
           const short = (b - a + 1) * (100 / n) < 9;
           const lbl = sp.kind === 'done' ? '✓ Done ' + fmtD(idxDate(sp.e)) : i.prog + '%' + (late ? ' · late' : '');
           bar = '<div class="tl-bar ' + sp.kind + (late ? ' late' : '') + '" style="left:' + X(a) + ';width:' + X(b - a + 1) + ';--c:' + c.c + '" title="' + esc(i.key) + ': ' + fmtD(idxDate(sp.s)) + ' – ' + fmtD(idxDate(sp.e)) + '">'
             + '<i style="width:' + i.prog + '%"></i>' + (sp.kind !== 'done' ? '<span class="h l"></span><span class="h r"></span>' : '') + (short ? '' : '<em>' + lbl + '</em>') + '</div>'
             + (short ? '<span class="tl-lab" style="left:calc(' + X(b + 1) + ' + 6px)">' + lbl + '</span>' : '');
-        } else bar = sp.e < 0 ? '<div class="tl-off">← ' + fmtD(idxDate(sp.e)) + '</div>' : '<div class="tl-off r">' + fmtD(idxDate(sp.s)) + ' →</div>';
+        } else bar = cb < 0 ? '<div class="tl-off">← ' + fmtD(idxDate(sp.e)) + '</div>' : '<div class="tl-off r">' + fmtD(idxDate(sp.s)) + ' →</div>';
       }
       return '<div class="tl-row"><div class="tl-lbl"><i style="background:' + c.c + '"></i><a class="key mono" href="' + esc(link(i.key)) + '" target="_blank" rel="noopener">' + esc(i.key) + '</a><span title="' + esc(i.summary) + '">' + esc(i.summary) + '</span></div>'
         + '<div class="tl-track' + (i.col === 'done' ? ' locked' : '') + '" data-key="' + esc(i.key) + '" style="' + bg + '">' + nowLine + bar
@@ -675,12 +683,12 @@ function main() {
   const TB = $('tlBody');
   let tdrag = null;
   function tlPreview() {
-    const d = tdrag, n = tlWeeks * 7, X = k => (k / n * 100) + '%';
+    const d = tdrag, n = tlWeeks * 5, X = c => (c / n * 100) + '%';
     let b = d.track.querySelector('.tl-bar');
     if (!b) { b = document.createElement('div'); b.className = 'tl-bar plan'; b.style.setProperty('--c', 'var(--c-doing)'); b.innerHTML = '<em></em>'; d.track.append(b); d.track.querySelector('.tl-hint')?.remove(); }
     const a = Math.max(0, d.s), e = Math.min(n - 1, d.e);
     b.style.left = X(a); b.style.width = X(Math.max(1, e - a + 1)); b.classList.add('dragging');
-    b.querySelector('em').textContent = fmtD(idxDate(d.s)) + ' – ' + fmtD(idxDate(d.e));
+    b.querySelector('em').textContent = fmtD(idxDate(dayOf(d.s))) + ' – ' + fmtD(idxDate(dayOf(d.e)));
   }
   TB.addEventListener('click', e => { const d = e.target.closest('.tl-ms'); if (d) openMs(d.dataset.ms); });
   TB.addEventListener('pointerdown', e => {
@@ -688,10 +696,10 @@ function main() {
     if (RO) return;
     const track = e.target.closest('.tl-track'); if (!track || track.classList.contains('locked') || e.button !== 0) return;
     const i = D.issues.find(x => x.key === track.dataset.key), sp = span(i);
-    const rect = track.getBoundingClientRect(), w = rect.width / (tlWeeks * 7);
+    const rect = track.getBoundingClientRect(), w = rect.width / (tlWeeks * 5);
     const at = Math.floor((e.clientX - rect.left) / w), bar = e.target.closest('.tl-bar');
     const mode = bar ? (e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : 'move') : 'new';
-    const s0 = bar ? sp.s : at, e0 = bar ? sp.e : at;
+    const [ba, bb] = bar ? spanCols(sp) : [at, at], s0 = ba, e0 = bb;
     tdrag = {key: i.key, track, w, x0: e.clientX, at, mode, s0, e0, s: s0, e: e0, moved: mode === 'new'};
     track.setPointerCapture(e.pointerId); e.preventDefault();
     if (mode === 'new') tlPreview();
@@ -707,8 +715,9 @@ function main() {
   });
   TB.addEventListener('pointerup', () => {
     const d = tdrag; tdrag = null; if (!d || !d.moved) return;
-    plan[d.key] = {s: ymd(idxDate(d.s)), e: ymd(idxDate(d.e))}; gset('plan', plan);
-    logMove(d.key, 'Timeline: ' + fmtD(idxDate(d.s)) + ' – ' + fmtD(idxDate(d.e)));
+    const ds = idxDate(dayOf(d.s)), de = idxDate(dayOf(d.e));
+    plan[d.key] = {s: ymd(ds), e: ymd(de)}; gset('plan', plan);
+    logMove(d.key, 'Timeline: ' + fmtD(ds) + ' – ' + fmtD(de));
     renderTimeline(); renderActivity(); renderRisks();
   });
   TB.addEventListener('pointercancel', () => { tdrag = null; renderTimeline(); });
