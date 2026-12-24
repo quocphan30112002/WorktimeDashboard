@@ -94,6 +94,9 @@ header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:18
 .prog .bar{flex:1;margin:0}
 .prog input[type=range]{flex:1;accent-color:var(--accent);margin:0;cursor:pointer;height:16px}
 .prog span{font-size:11px;color:var(--muted);width:34px;text-align:right}
+.prog.auto .bar{height:6px}
+.prog.auto span::before{content:'◆ ';color:var(--accent);font-size:9px}
+.prog.auto span{width:44px}
 .mv{display:flex;justify-content:space-between;margin-top:6px;opacity:0;transition:opacity .15s}
 .card:hover .mv,.card:focus-within .mv{opacity:1}
 .mv button{background:none;border:0;color:var(--muted);font-size:11px;cursor:pointer;padding:2px 0}
@@ -407,7 +410,7 @@ main,.grid>aside{min-width:0}
         <div class="ph"><h2>Weekly update</h2></div>
         <ol class="steps">
           <li>Open Claude Code in <b>D:\QuocPhan</b> and send the prompt below. Claude reads Jira (Atlassian MCP only), writes <b>data/dash.json</b> on your machine and pushes it to the server with <b>scripts/push-data.js</b>. Jira data never goes into git.</li>
-          <li>Reload the page (F5). Card positions, <b>progress %</b>, <b>Timeline</b>, <b>Focus</b> and <b>Notes</b> are stored on the server, so they stay as they are. Tickets that are Done in Jira move to the Done column automatically.</li>
+          <li>Reload the page (F5). Card positions, <b>progress %</b> (set by the slider, or automatically from the share of milestones done once a ticket has milestones), <b>Timeline</b>, <b>Focus</b> and <b>Notes</b> are stored on the server, so they stay as they are. Tickets that are Done in Jira move to the Done column automatically.</li>
           <li>Friday: click <b>Copy report</b> to paste into a meeting / chat.</li>
         </ol>
         <div class="prompt"><code id="promptText">Update the Work Dashboard from Jira for this week</code><button class="btn" id="copyPrompt">Copy</button></div>
@@ -520,7 +523,9 @@ function main() {
     D.issues.forEach(i => {
       const mine = boardCols[i.key];
       i.col = isJiraDone(i) ? 'done' : (mine && mine !== 'done' ? mine : 'todo');
-      i.prog = isJiraDone(i) ? 100 : (boardProg[i.key] ?? 0);
+      const L = ms[i.key] || [];
+      i.msAuto = !isJiraDone(i) && L.length > 0;   // with milestones, progress = share of milestones done
+      i.prog = isJiraDone(i) ? 100 : i.msAuto ? Math.round(100 * L.filter(m => m.done).length / L.length) : (boardProg[i.key] ?? 0);
     });
   }
   const colName = id => COLS.find(c => c.id === id)?.name ?? id;
@@ -573,6 +578,8 @@ function main() {
     const idx = COLS.findIndex(x => x.id === i.col);
     const prog = done
       ? `<div class="prog"><div class="bar"><i style="width:100%"></i></div><span>100%</span></div>`
+      : i.msAuto ? `<div class="prog auto" title="Progress follows milestones: ${(ms[i.key] || []).filter(m => m.done).length} of ${(ms[i.key] || []).length} done"><div class="bar"><i style="width:${i.prog}%"></i></div><span>${i.prog}%</span></div>
+         ${RO ? '' : '<div class="mv">' + (idx > 0 ? `<button data-mv="${COLS[idx - 1].id}" title="Move to ${COLS[idx - 1].name}">‹ ${COLS[idx - 1].name}</button>` : '<span></span>') + (idx < 2 ? `<button data-mv="${COLS[idx + 1].id}" title="Move to ${COLS[idx + 1].name}">${COLS[idx + 1].name} ›</button>` : '') + '</div>'}`
       : `<div class="prog"><input type="range" min="0" max="100" step="10" value="${i.prog}" ${RO ? 'disabled' : ''} aria-label="Progress ${esc(i.key)}"><span>${i.prog}%</span></div>
          ${RO ? '' : '<div class="mv">' + (idx > 0 ? `<button data-mv="${COLS[idx - 1].id}" title="Move to ${COLS[idx - 1].name}">‹ ${COLS[idx - 1].name}</button>` : '<span></span>') + (idx < 2 ? `<button data-mv="${COLS[idx + 1].id}" title="Move to ${COLS[idx + 1].name}">${COLS[idx + 1].name} ›</button>` : '') + '</div>'}`;
     return `<div class="card ${done ? 'locked' : ''}" style="--c:${c.c}" data-key="${esc(i.key)}" draggable="${!done && !RO}">
@@ -654,7 +661,7 @@ function main() {
   }
   let msFor = null;
   const MM = $('msModal');
-  function saveMs() { gset('ms', ms); renderMsList(); renderBoard(); renderRisks(); }
+  function saveMs() { gset('ms', ms); renderMsList(); applyState(); renderKpis(); renderBoard(); renderRisks(); }
   function renderMsList() {
     const i = D.issues.find(x => x.key === msFor); if (!i) return;
     $('msKey').textContent = i.key; $('msTitle').textContent = i.summary;
