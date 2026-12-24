@@ -250,7 +250,12 @@ textarea{width:100%;min-height:110px;resize:vertical;background:var(--bg);border
 .modal{position:fixed;inset:0;background:rgba(5,10,13,.72);display:grid;place-items:center;z-index:60}
 .mbox{width:560px;max-width:calc(100vw - 24px);max-height:calc(100vh - 40px);overflow:auto;background:var(--surface);border:1px solid var(--line2);border-radius:14px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.6)}
 .mbox .msttl{color:var(--muted);font-size:13px;margin:-4px 0 10px}
-.mslist li{align-items:center}
+.mslist li{align-items:center;flex-wrap:wrap;row-gap:4px}
+.msp{display:flex;align-items:center;gap:8px;flex-basis:100%;padding-left:26px}
+.msp input{flex:1;accent-color:var(--accent);margin:0;height:14px;cursor:pointer}
+.msp input:disabled{cursor:default}
+.msp span{font-size:11px;color:var(--muted);width:34px;text-align:right}
+.mslist li.done .msp{opacity:.55}
 .msd{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font-size:12px;color-scheme:dark;flex:none}
 .msd.late{border-color:var(--red);color:#ff8a82}
 .msd:disabled{opacity:1;color:var(--muted)}
@@ -410,7 +415,7 @@ main,.grid>aside{min-width:0}
         <div class="ph"><h2>Weekly update</h2></div>
         <ol class="steps">
           <li>Open Claude Code in <b>D:\QuocPhan</b> and send the prompt below. Claude reads Jira (Atlassian MCP only), writes <b>data/dash.json</b> on your machine and pushes it to the server with <b>scripts/push-data.js</b>. Jira data never goes into git.</li>
-          <li>Reload the page (F5). Card positions, <b>progress %</b> (set by the slider, or automatically from the share of milestones done once a ticket has milestones), <b>Timeline</b>, <b>Focus</b> and <b>Notes</b> are stored on the server, so they stay as they are. Tickets that are Done in Jira move to the Done column automatically.</li>
+          <li>Reload the page (F5). Card positions, <b>progress %</b> (set by the slider; once a ticket has milestones, each milestone gets its own slider and the ticket shows their average), <b>Timeline</b>, <b>Focus</b> and <b>Notes</b> are stored on the server, so they stay as they are. Tickets that are Done in Jira move to the Done column automatically.</li>
           <li>Friday: click <b>Copy report</b> to paste into a meeting / chat.</li>
         </ol>
         <div class="prompt"><code id="promptText">Update the Work Dashboard from Jira for this week</code><button class="btn" id="copyPrompt">Copy</button></div>
@@ -524,8 +529,8 @@ function main() {
       const mine = boardCols[i.key];
       i.col = isJiraDone(i) ? 'done' : (mine && mine !== 'done' ? mine : 'todo');
       const L = ms[i.key] || [];
-      i.msAuto = !isJiraDone(i) && L.length > 0;   // with milestones, progress = share of milestones done
-      i.prog = isJiraDone(i) ? 100 : i.msAuto ? Math.round(100 * L.filter(m => m.done).length / L.length) : (boardProg[i.key] ?? 0);
+      i.msAuto = !isJiraDone(i) && L.length > 0;   // with milestones, progress = average of each milestone's own progress
+      i.prog = isJiraDone(i) ? 100 : i.msAuto ? Math.round(L.reduce((t, m) => t + mp(m), 0) / L.length) : (boardProg[i.key] ?? 0);
     });
   }
   const colName = id => COLS.find(c => c.id === id)?.name ?? id;
@@ -578,7 +583,7 @@ function main() {
     const idx = COLS.findIndex(x => x.id === i.col);
     const prog = done
       ? `<div class="prog"><div class="bar"><i style="width:100%"></i></div><span>100%</span></div>`
-      : i.msAuto ? `<div class="prog auto" title="Progress follows milestones: ${(ms[i.key] || []).filter(m => m.done).length} of ${(ms[i.key] || []).length} done"><div class="bar"><i style="width:${i.prog}%"></i></div><span>${i.prog}%</span></div>
+      : i.msAuto ? `<div class="prog auto" title="Average progress of ${(ms[i.key] || []).length} milestone${(ms[i.key] || []).length > 1 ? 's' : ''}: ${msOf(i.key).map(m => m.t + ' ' + mp(m) + '%').join(', ')}"><div class="bar"><i style="width:${i.prog}%"></i></div><span>${i.prog}%</span></div>
          ${RO ? '' : '<div class="mv">' + (idx > 0 ? `<button data-mv="${COLS[idx - 1].id}" title="Move to ${COLS[idx - 1].name}">‹ ${COLS[idx - 1].name}</button>` : '<span></span>') + (idx < 2 ? `<button data-mv="${COLS[idx + 1].id}" title="Move to ${COLS[idx + 1].name}">${COLS[idx + 1].name} ›</button>` : '') + '</div>'}`
       : `<div class="prog"><input type="range" min="0" max="100" step="10" value="${i.prog}" ${RO ? 'disabled' : ''} aria-label="Progress ${esc(i.key)}"><span>${i.prog}%</span></div>
          ${RO ? '' : '<div class="mv">' + (idx > 0 ? `<button data-mv="${COLS[idx - 1].id}" title="Move to ${COLS[idx - 1].name}">‹ ${COLS[idx - 1].name}</button>` : '<span></span>') + (idx < 2 ? `<button data-mv="${COLS[idx + 1].id}" title="Move to ${COLS[idx + 1].name}">${COLS[idx + 1].name} ›</button>` : '') + '</div>'}`;
@@ -641,12 +646,13 @@ function main() {
   const msDay = m => dIdx(parse(m.d + 'T00:00'));
   const msState = m => m.done ? 'done' : msDay(m) < todayIdx ? 'late' : 'up';
   const msDate = m => fmtD(parse(m.d + 'T00:00'));
+  function mp(m) { return m.done ? 100 : Math.max(0, Math.min(100, +m.p || 0)); } // a milestone's own progress
   function msLine(key) {
     const L = msOf(key);
     if (!L.length) return RO || isJiraDone(D.issues.find(x => x.key === key) || {}) ? '' : '<div class="msline"><button class="msb" data-ms="' + esc(key) + '" title="Add milestones">+ Milestone</button></div>';
     const done = L.filter(m => m.done).length, next = L.find(m => !m.done);
     return '<div class="msline"><button class="msb" data-ms="' + esc(key) + '" title="' + (RO ? 'View' : 'Edit') + ' milestones">◆ ' + done + '/' + L.length + '</button>'
-      + (next ? '<span class="msnext ' + msState(next) + '" title="' + esc(next.t) + '">' + (msState(next) === 'late' ? 'Overdue: ' : 'Next: ') + esc(next.t) + ' · ' + msDate(next) + '</span>' : '<span class="msnext">All done ✓</span>') + '</div>';
+      + (next ? '<span class="msnext ' + msState(next) + '" title="' + esc(next.t) + '">' + (msState(next) === 'late' ? 'Overdue: ' : 'Next: ') + esc(next.t) + ' · ' + msDate(next) + (mp(next) ? ' · ' + mp(next) + '%' : '') + '</span>' : '<span class="msnext">All done ✓</span>') + '</div>';
   }
   // timeline shows working days only (Mon–Fri): column c ↔ day index k (0 = Monday of this week)
   const wdSplit = k => { const w = Math.floor(k / 7); return [w, k - w * 7]; };
@@ -668,7 +674,8 @@ function main() {
     $('msList').innerHTML = msOf(i.key).map(m => '<li class="' + (m.done ? 'done' : '') + '" data-id="' + esc(m.id) + '"><input type="checkbox" ' + (m.done ? 'checked' : '') + (RO ? ' disabled' : '') + ' aria-label="Done">'
       + '<span class="txt" contenteditable="' + !RO + '" spellcheck="false">' + esc(m.t) + '</span>'
       + '<input class="msd ' + (msState(m) === 'late' ? 'late' : '') + '" type="date" value="' + esc(m.d) + '"' + (RO ? ' disabled' : '') + ' aria-label="Date">'
-      + '<button class="x" title="Remove">×</button></li>').join('')
+      + '<button class="x" title="Remove">×</button>'
+      + '<div class="msp"><input type="range" min="0" max="100" step="10" value="' + mp(m) + '"' + (RO ? ' disabled' : '') + ' aria-label="Progress of ' + esc(m.t) + '"><span>' + mp(m) + '%</span></div></li>').join('')
       || '<li><span class="empty" style="width:100%">' + (RO ? 'No milestones for this ticket.' : 'No milestones yet — add the checkpoints for this ticket below.') + '</span></li>';
   }
   function openMs(key) {
@@ -682,7 +689,9 @@ function main() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !MM.hidden) closeMs(); });
   $('msList').addEventListener('change', e => {
     if (RO) return; const li = e.target.closest('li'), m = li && msFind(li); if (!m) return;
-    if (e.target.type === 'checkbox') { m.done = e.target.checked; logMove(msFor, (m.done ? 'Milestone done: ' : 'Milestone reopened: ') + m.t); }
+    if (e.target.type === 'range') { const v = +e.target.value, was = m.done; m.p = v; m.done = v === 100;
+      if (m.done !== was) logMove(msFor, (m.done ? 'Milestone done: ' : 'Milestone reopened: ') + m.t); }
+    else if (e.target.type === 'checkbox') { m.done = e.target.checked; if (!m.done && +m.p >= 100) m.p = 90; logMove(msFor, (m.done ? 'Milestone done: ' : 'Milestone reopened: ') + m.t); }
     else if (e.target.type === 'date' && e.target.value) { m.d = e.target.value; logMove(msFor, 'Milestone moved: ' + m.t + ' → ' + msDate(m)); }
     saveMs();
   });
@@ -695,6 +704,7 @@ function main() {
     if (RO || !e.target.classList.contains('txt')) return; const m = msFind(e.target.closest('li')); if (!m) return;
     const t = e.target.textContent.trim(); if (t && t !== m.t) { m.t = t; saveMs(); } else e.target.textContent = m.t;
   });
+  $('msList').addEventListener('input', e => { if (e.target.type === 'range') e.target.nextElementSibling.textContent = e.target.value + '%'; });
   $('msList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('txt')) { e.preventDefault(); e.target.blur(); } });
   function addMs() {
     if (RO || !msFor) return; const t = $('msName').value.trim(), d = $('msDate').value; if (!t || !d) return toast(t ? 'Pick a date' : 'Type a milestone name');
@@ -900,7 +910,7 @@ function main() {
       + '<h3>' + esc(i.summary) + '</h3>'
       + (i.brief ? '<p class="brief">' + esc(i.brief) + '</p>' : '<p class="brief" style="color:var(--dim)">No summary yet — it will come with the next Jira update.</p>')
       + (i.ac && i.ac.length ? '<div class="sec">Acceptance criteria</div><ul class="ac">' + i.ac.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>' : '')
-      + (msOf(i.key).length ? '<div class="sec">Milestones ' + msOf(i.key).filter(m => m.done).length + '/' + msOf(i.key).length + '</div>' + msOf(i.key).map(m => '<div class="msi ' + msState(m) + '">' + (m.done ? '✓' : '◇') + '<b>' + esc(m.t) + '</b><span>' + msDate(m) + (msState(m) === 'late' ? ' · overdue' : '') + '</span></div>').join('') : '')
+      + (msOf(i.key).length ? '<div class="sec">Milestones ' + msOf(i.key).filter(m => m.done).length + '/' + msOf(i.key).length + '</div>' + msOf(i.key).map(m => '<div class="msi ' + msState(m) + '">' + (m.done ? '✓' : '◇') + '<b>' + esc(m.t) + '</b><span>' + (m.done ? '' : mp(m) + '% · ') + msDate(m) + (msState(m) === 'late' ? ' · overdue' : '') + '</span></div>').join('') : '')
       + (i.note ? '<div class="nt">' + esc(i.note) + '</div>' : '')
       + '<dl>' + rows.map(r => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl>'
       + (cms.length ? '<div class="sec">Latest comments</div>' + cms.map(m => '<div class="cm"><b>' + esc(m.by) + '</b><small>' + fmtD(parse(m.at)) + ' ' + fmtT(parse(m.at)) + '</small><br>' + esc(m.text) + '</div>').join('') : '')
@@ -1037,8 +1047,8 @@ function main() {
       + '<div class="pr-sec gantt-wrap"><h2>Timeline · next 4 weeks (working days)</h2><div class="gantt"><div class="gh">' + gh + '</div>' + (grows || '<p class="dim">No tickets.</p>')
       + '<div class="glg"><span><s style="background:#CCEFF2;border-color:#0097A7"></s>Plan</span><span><s style="border-style:dashed;border-color:#0097A7"></s>Auto (since moved to In progress)</span><span><s style="background:#E6EFCC;border-color:#7FA300"></s>Done (Jira date)</span><span><s style="border-color:#D93025"></s>Behind plan</span><span><s style="width:7px;height:7px;transform:rotate(45deg);border-color:#D99A00"></s>Milestone</span><span><s style="width:2px;border:0;background:#065A82"></s>Today</span></div></div></div>'
       + '<div class="pr-cols"><div>'
-      + '<div class="pr-sec"><h2>Milestones</h2>' + (allMs.length ? '<table class="pt"><thead><tr><th style="width:44px">Date</th><th style="width:78px">Ticket</th><th>Milestone</th><th style="width:60px">Status</th></tr></thead><tbody>'
-          + allMs.map(({i, m}) => '<tr><td>' + msDate(m) + '</td><td>' + keyA(i.key) + '</td><td>' + esc(m.t) + '</td><td class="' + (msState(m) === 'late' ? 'late' : msState(m) === 'done' ? 'dim' : '') + '">' + (m.done ? '✓ Done' : msState(m) === 'late' ? 'Overdue' : 'Upcoming') + '</td></tr>').join('') + '</tbody></table>' : '<p class="dim">No milestones set.</p>') + '</div>'
+      + '<div class="pr-sec"><h2>Milestones</h2>' + (allMs.length ? '<table class="pt"><thead><tr><th style="width:44px">Date</th><th style="width:78px">Ticket</th><th>Milestone</th><th style="width:46px">Progress</th><th style="width:60px">Status</th></tr></thead><tbody>'
+          + allMs.map(({i, m}) => '<tr><td>' + msDate(m) + '</td><td>' + keyA(i.key) + '</td><td>' + esc(m.t) + '</td><td>' + mp(m) + '%</td><td class="' + (msState(m) === 'late' ? 'late' : msState(m) === 'done' ? 'dim' : '') + '">' + (m.done ? '✓ Done' : msState(m) === 'late' ? 'Overdue' : 'Upcoming') + '</td></tr>').join('') + '</tbody></table>' : '<p class="dim">No milestones set.</p>') + '</div>'
       + '<div class="pr-sec"><h2>This week\'s focus</h2>' + (focus.length ? '<ul class="pl">' + focus.map(x => '<li class="' + (x.done ? 'ok' : '') + '"><span class="cb">' + (x.done ? '✓' : '') + '</span><span>' + esc(x.t) + '</span></li>').join('') + '</ul>' : '<p class="dim">No focus set.</p>') + '</div>'
       + '</div><div>'
       + '<div class="pr-sec"><h2>Waiting / risks</h2>' + (risks.length ? '<ul class="pl">' + risks.map(r => '<li><span class="dot" style="background:' + r.c + '"></span><span>' + (r.k ? keyA(r.k) + ' ' : '') + esc(r.t) + '</span></li>').join('') + '</ul>' : '<p class="dim">Nothing needs attention.</p>') + '</div>'
